@@ -64,6 +64,7 @@ import com.example.designsystem.liquidPressFeedback
 import com.example.launcher.NoirLauncherViewModel
 import com.example.ui.theme.LocalLauncherSettings
 import com.example.ui.theme.LocalNoirGlassPalette
+import com.example.ui.theme.LocalNoirStudioConfig
 
 @Composable
 fun rememberAppIcon(
@@ -89,7 +90,9 @@ fun NoirAppItemTile(
     showLabel: Boolean = true
 ) {
     val palette = LocalNoirGlassPalette.current
+    val studio = LocalNoirStudioConfig.current
     val bitmap = rememberAppIcon(viewModel, app.packageName, app.activityName)
+    val perAppOverride = studio.iconStudio.perAppStyleOverrides[app.packageName]
 
     Column(
         modifier = modifier
@@ -100,7 +103,8 @@ fun NoirAppItemTile(
         LiquidGlassIconContainer(
             iconBitmap = bitmap,
             label = app.label,
-            sizeDp = iconSizeDp
+            sizeDp = iconSizeDp,
+            styleOverride = perAppOverride
         )
         if (showLabel) {
             Spacer(modifier = Modifier.height(6.dp))
@@ -122,8 +126,11 @@ fun NoirWallpaperBackground(
     modifier: Modifier = Modifier
 ) {
     val settings = LocalLauncherSettings.current
+    val studio = LocalNoirStudioConfig.current
     val palette = LocalNoirGlassPalette.current
     val context = LocalContext.current
+    val depth = studio.depthEffect
+    val focusDim = if (studio.focusSpace.enabled && studio.focusSpace.dimWallpaper) 0.42f else 0f
 
     val systemBitmap = remember(settings.wallpaperPreset) {
         if (settings.wallpaperPreset == WallpaperPreset.SYSTEM_WALLPAPER) {
@@ -134,7 +141,12 @@ fun NoirWallpaperBackground(
         }
     }
 
-    val blurModifier = if (blurBackdrop) Modifier.adaptiveBackdropBlur(14.dp) else Modifier
+    val targetBlurDp = when {
+        blurBackdrop -> 14.dp
+        depth.enabled && depth.backgroundBlur > 0.05f -> (depth.backgroundBlur * 18f).dp
+        else -> 0.dp
+    }
+    val blurModifier = if (targetBlurDp > 0.dp) Modifier.adaptiveBackdropBlur(targetBlurDp) else Modifier
 
     Box(modifier = modifier.fillMaxSize().background(palette.deepBackground)) {
         when (settings.wallpaperPreset) {
@@ -198,20 +210,28 @@ fun NoirWallpaperBackground(
             }
         }
 
-        // Ambient emerald & contrast veil to ensure crisp legibility in Light or Dark mode
+        // Depth Effect lighting + color grading + Focus dimming veil
+        val lightingBoost = if (depth.enabled) depth.lightingGlowStrength * 0.22f else 0f
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            palette.background.copy(alpha = if (palette.isDark) 0.34f else 0.72f),
-                            palette.accentDeep.copy(alpha = if (palette.isDark) 0.16f else 0.28f),
-                            palette.deepBackground.copy(alpha = if (palette.isDark) 0.45f else 0.78f)
+                            palette.background.copy(alpha = (if (palette.isDark) 0.30f else 0.68f) + focusDim * 0.6f),
+                            palette.accentDeep.copy(alpha = (if (palette.isDark) 0.14f + lightingBoost else 0.24f)),
+                            palette.deepBackground.copy(alpha = (if (palette.isDark) 0.42f else 0.76f) + focusDim * 0.5f)
                         )
                     )
                 )
         )
+        if (depth.enabled && depth.colorGrading.alpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(depth.colorGrading.tintHex).copy(alpha = depth.colorGrading.alpha))
+            )
+        }
     }
 }
 

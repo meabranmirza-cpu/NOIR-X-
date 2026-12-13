@@ -55,10 +55,12 @@ fun Modifier.liquidGlassSurface(
     val palette = LocalNoirGlassPalette.current
     val adaptive = LocalAdaptiveRenderConfig.current
     val settings = LocalLauncherSettings.current
+    val studio = com.example.ui.theme.LocalNoirStudioConfig.current
 
-    val effectiveAlpha = (alphaOverride ?: (settings.glassTransparency * adaptive.surfaceAlpha / 0.72f))
-        .coerceIn(0.40f, 0.96f)
-    val reflection = (settings.reflectionStrength * adaptive.reflectionStrength)
+    val baseTransparency = if (studio.colorLab.enabled) studio.colorLab.surfaceTransparency else settings.glassTransparency
+    val effectiveAlpha = (alphaOverride ?: (baseTransparency * adaptive.surfaceAlpha / 0.72f))
+        .coerceIn(0.35f, 0.96f)
+    val reflection = (settings.reflectionStrength * adaptive.reflectionStrength * studio.motion.animationIntensity)
         .coerceIn(0f, 1f)
     val scaledElevation = when (adaptive.effectiveProfile) {
         EffectiveProfile.LOW -> (elevation.value * 0.35f).dp

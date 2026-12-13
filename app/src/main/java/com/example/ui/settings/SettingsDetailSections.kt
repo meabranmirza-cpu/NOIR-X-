@@ -89,6 +89,18 @@ fun AccessibilitySettingsSection(viewModel: NoirLauncherViewModel) {
             )
         }
     )
+
+    val studio = com.example.ui.theme.LocalNoirStudioConfig.current
+    LiquidGlassSettingsItem(
+        title = "Simple-Use Accessibility Mode",
+        subtitle = "Enlarge labels & simplify visual density for effortless reading",
+        trailing = {
+            LiquidGlassSwitch(
+                checked = studio.simpleUseMode,
+                onCheckedChange = { v -> viewModel.updateStudioConfig { it.copy(simpleUseMode = v) } }
+            )
+        }
+    )
 }
 
 @Composable

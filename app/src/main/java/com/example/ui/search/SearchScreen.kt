@@ -76,8 +76,8 @@ fun SearchScreen(
         NoirSearchEngine.searchApps(query, installedApps, settings.hiddenPackages)
     }
 
-    val suggestions = remember(query, installedApps, recentSearches) {
-        NoirSearchEngine.buildSuggestions(query, installedApps, recentSearches)
+    val suggestions = remember(query, installedApps, recentSearches, settings.hiddenPackages) {
+        NoirSearchEngine.buildSuggestions(query, installedApps, recentSearches, settings.hiddenPackages)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

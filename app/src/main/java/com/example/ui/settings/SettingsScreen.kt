@@ -64,6 +64,7 @@ import com.example.core.compat.ApiCompat
 import com.example.core.model.AccentPreset
 import com.example.core.model.ControlTileType
 import com.example.core.model.DrawerSortMode
+import com.example.core.model.GestureAction
 import com.example.core.model.IconShapeOption
 import com.example.core.model.SwipeDownAction
 import com.example.core.model.ThemeMode
@@ -99,9 +100,41 @@ enum class SettingsSection(val id: String, val icon: ImageVector) {
 @Composable
 fun SettingsScreen(
     onOpenSection: (SettingsSection) -> Unit,
+    onOpenRoute: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val palette = LocalNoirGlassPalette.current
+    val studioRoutes = remember {
+        listOf(
+            "Dynamic Island" to com.example.core.model.ScreenRoute.DynamicIslandEditor.route,
+            "Music Island" to com.example.core.model.ScreenRoute.MusicIslandEditor.route,
+            "Super Island" to com.example.core.model.ScreenRoute.SuperIslandEditor.route,
+            "NOIR Status Bar" to com.example.core.model.ScreenRoute.StatusBarEditor.route,
+            "Icon Studio" to com.example.core.model.ScreenRoute.IconStudio.route,
+            "Lock Screen Studio" to com.example.core.model.ScreenRoute.LockScreenStudio.route,
+            "Clock Studio" to com.example.core.model.ScreenRoute.ClockStudio.route,
+            "Liquid Dock" to com.example.core.model.ScreenRoute.LiquidDockEditor.route,
+            "Glass Gallery" to com.example.core.model.ScreenRoute.WallpaperStudio.route,
+            "Depth Editor" to com.example.core.model.ScreenRoute.DepthEffectEditor.route,
+            "Standby Studio" to com.example.core.model.ScreenRoute.StandbyStudio.route,
+            "Charging Space" to com.example.core.model.ScreenRoute.ChargingStudio.route,
+            "Smart Hub" to com.example.core.model.ScreenRoute.SmartHub.route,
+            "Home Editor" to com.example.core.model.ScreenRoute.HomeEditor.route,
+            "Widget Studio" to com.example.core.model.ScreenRoute.WidgetStudio.route,
+            "Control Editor" to com.example.core.model.ScreenRoute.ControlCenterEditor.route,
+            "Gesture Engine" to com.example.core.model.ScreenRoute.GestureSettings.route,
+            "Notif Island" to com.example.core.model.ScreenRoute.NotificationSettings.route,
+            "Theme Engine" to com.example.core.model.ScreenRoute.ThemeGallery.route,
+            "Color Lab" to com.example.core.model.ScreenRoute.ColorLab.route,
+            "Typography Studio" to com.example.core.model.ScreenRoute.TypographyStudio.route,
+            "Motion Studio" to com.example.core.model.ScreenRoute.MotionStudio.route,
+            "Focus Space" to com.example.core.model.ScreenRoute.FocusSpace.route,
+            "Ambient OLED" to com.example.core.model.ScreenRoute.AmbientDisplay.route,
+            "Setup Wizard" to com.example.core.model.ScreenRoute.InitialSetup.route,
+            "Permission Guide" to com.example.core.model.ScreenRoute.PermissionGuide.route
+        )
+    }
+
     val sections = remember {
         listOf(
             Triple(SettingsSection.APPEARANCE, R.string.settings_appearance, R.string.settings_appearance_sub),
@@ -130,7 +163,8 @@ fun SettingsScreen(
                 .navigationBarsPadding()
         ) {
             LiquidGlassToolbar(
-                title = stringResource(R.string.settings_title),
+                title = "NOIR Personalization Studio",
+                subtitle = "Islands, Studios, Labs & System Settings",
                 onBack = onBack
             )
 
@@ -139,6 +173,35 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
+                item(key = "studio_hub_header") {
+                    LiquidGlassPanel(
+                        title = "NOIR X Studios & Live Experiences",
+                        subtitle = "Priority islands, visual labs & immersive modes"
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            studioRoutes.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    pair.forEach { (label, route) ->
+                                        LiquidGlassButton(
+                                            text = label,
+                                            primary = route in listOf(
+                                                com.example.core.model.ScreenRoute.DynamicIslandEditor.route,
+                                                com.example.core.model.ScreenRoute.MusicIslandEditor.route,
+                                                com.example.core.model.ScreenRoute.SuperIslandEditor.route,
+                                                com.example.core.model.ScreenRoute.StatusBarEditor.route
+                                            ),
+                                            onClick = { onOpenRoute(route) },
+                                            testTagName = "studio_hub_$route",
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 items(sections, key = { it.first.id }) { (section, titleRes, subRes) ->
                     LiquidGlassSettingsItem(
                         title = stringResource(titleRes),
@@ -241,21 +304,36 @@ private fun AppearanceSection(viewModel: NoirLauncherViewModel) {
     }
 
     LiquidGlassPanel(title = stringResource(R.string.pref_accent_color)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AccentPreset.entries.forEach { preset ->
                 val selected = settings.accentPreset == preset
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color(preset.hex))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) palette.textPrimary else palette.glassBorderHighlight,
-                            shape = CircleShape
-                        )
-                        .clickable { viewModel.updateSettings { it.copy(accentPreset = preset) } }
-                )
+                        .clickable {
+                            viewModel.updateSettingsAndStudio { s, st ->
+                                s.copy(accentPreset = preset) to st.copy(
+                                    colorLab = if (st.colorLab.enabled) {
+                                        st.colorLab.copy(primaryAccentHex = preset.hex)
+                                    } else st.colorLab
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(preset.hex))
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) palette.textPrimary else palette.glassBorderHighlight,
+                                shape = CircleShape
+                            )
+                    )
+                }
             }
         }
     }
@@ -299,7 +377,13 @@ private fun AppearanceSection(viewModel: NoirLauncherViewModel) {
         LiquidGlassSlider(
             label = stringResource(R.string.pref_transparency),
             value = settings.glassTransparency,
-            onValueChange = { v -> viewModel.updateSettings { it.copy(glassTransparency = v) } },
+            onValueChange = { v ->
+                viewModel.updateSettingsAndStudio { s, st ->
+                    s.copy(glassTransparency = v) to st.copy(
+                        colorLab = st.colorLab.copy(surfaceTransparency = v)
+                    )
+                }
+            },
             valueRange = 0.45f..0.92f,
             valueText = "${(settings.glassTransparency * 100).toInt()}%"
         )
@@ -389,7 +473,18 @@ private fun HomeSettingsSection(viewModel: NoirLauncherViewModel) {
                 LiquidGlassButton(
                     text = action.label,
                     primary = settings.swipeDownAction == action,
-                    onClick = { viewModel.updateSettings { it.copy(swipeDownAction = action) } },
+                    onClick = {
+                        val mappedGesture = when (action) {
+                            SwipeDownAction.NOTIFICATION_CENTER -> GestureAction.NOTIFICATION_CENTER
+                            SwipeDownAction.CONTROL_CENTER -> GestureAction.CONTROL_CENTER
+                            SwipeDownAction.SEARCH -> GestureAction.SEARCH
+                        }
+                        viewModel.updateSettingsAndStudio { s, st ->
+                            s.copy(swipeDownAction = action) to st.copy(
+                                gestures = st.gestures.copy(swipeDownAction = mappedGesture)
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }

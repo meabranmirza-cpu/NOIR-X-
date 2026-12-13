@@ -1,6 +1,7 @@
 package com.example.ui.home
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -387,6 +388,14 @@ fun WallpaperPickerDialog(
                     )
                 },
                 modifier = Modifier.weight(1f)
+            )
+        }
+        if (currentPreset == WallpaperPreset.SYSTEM_WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Android 13+ restricts reading the live OS wallpaper; Pick Photo lets you choose any image.",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
             )
         }
         Spacer(modifier = Modifier.height(10.dp))

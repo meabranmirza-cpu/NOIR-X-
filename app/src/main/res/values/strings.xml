@@ -211,4 +211,20 @@
     <string name="pref_set_default_home">Set Default Home Launcher</string>
     <string name="pref_restore_original_launcher">Restore Original Launcher</string>
     <string name="launcher_recovery_instructions">NOIR X never modifies or removes your original Android/OxygenOS launcher. To switch back at any time, tap Restore Original Launcher below to open Android Default Home App settings and select your device\'s original launcher, or simply uninstall NOIR X normally from Android Settings.</string>
+
+    <!-- NOIR X Personalization Studios & Extended Widgets -->
+    <string name="home_widget_noir_battery">NOIR Battery Ring</string>
+    <string name="home_widget_noir_music">NOIR Music Deck</string>
+    <string name="home_widget_noir_note">NOIR Quick Note</string>
+    <string name="home_widget_noir_shortcuts">NOIR Studio Shortcuts</string>
+    <string name="studio_hub_title">NOIR Personalization Studio</string>
+    <string name="studio_dynamic_island">NOIR Dynamic Island</string>
+    <string name="studio_music_island">Interactive Music Island</string>
+    <string name="studio_super_island">NOIR Super Island</string>
+    <string name="studio_status_bar">NOIR Status Bar</string>
+    <string name="smart_hub_title">NOIR Smart Hub</string>
+    <string name="focus_space_title">Focus Space</string>
+    <string name="standby_title">Standby Experience</string>
+    <string name="charging_title">Charging Experience</string>
+    <string name="pref_simple_use_mode">Simple-Use Accessibility Mode</string>
 </resources>

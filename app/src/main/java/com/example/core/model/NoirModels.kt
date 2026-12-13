@@ -64,20 +64,33 @@ enum class WallpaperPreset(val id: String, val title: String) {
 enum class ControlTileType(val defaultTitle: String) {
     WIFI("Wi-Fi"),
     BLUETOOTH("Bluetooth"),
+    MOBILE_DATA("Mobile Data"),
     FLASHLIGHT("Flashlight"),
     AIRPLANE_MODE("Airplane Mode"),
+    SCREEN_ROTATION("Auto Rotate"),
+    SCREEN_TIMEOUT("Screen Timeout"),
     BATTERY_SAVER("Battery Saver"),
     DARK_MODE("Dark Mode"),
+    FOCUS_MODE("Focus Space"),
+    ALARM("Alarm"),
+    CALCULATOR("Calculator"),
+    CAMERA("Camera"),
+    STANDBY_MODE("Standby Mode"),
+    CHARGING_SPACE("Charging Space"),
     SYSTEM_SETTINGS("System Settings"),
     DISPLAY_SETTINGS("Display"),
     SOUND_SETTINGS("Sound"),
-    LAUNCHER_SETTINGS("NOIR Settings")
+    LAUNCHER_SETTINGS("NOIR Studio")
 }
 
 enum class NoirWidgetKind(val label: String) {
     CLOCK("NOIR Glass Clock"),
     WEATHER("NOIR Weather Glass"),
-    SYSTEM_PULSE("NOIR System Pulse")
+    SYSTEM_PULSE("NOIR System Pulse"),
+    BATTERY("NOIR Battery Ring"),
+    MUSIC("NOIR Music Deck"),
+    QUICK_NOTE("NOIR Quick Note"),
+    SHORTCUTS("NOIR Studio Shortcuts")
 }
 
 @Immutable
@@ -268,12 +281,49 @@ data class WeatherInfo(
 )
 
 sealed class ScreenRoute(val route: String) {
+    data object Splash : ScreenRoute("splash")
+    data object Welcome : ScreenRoute("welcome")
+    data object InitialSetup : ScreenRoute("initial_setup")
+    data object PermissionGuide : ScreenRoute("permission_guide")
+
     data object Home : ScreenRoute("home")
+    data object HomeEditor : ScreenRoute("home_editor")
     data object Search : ScreenRoute("search")
     data object Assistant : ScreenRoute("assistant")
     data object CircleToSearch : ScreenRoute("circle_search")
     data object Notifications : ScreenRoute("notifications")
     data object ControlCenter : ScreenRoute("control_center")
+    data object SmartHub : ScreenRoute("smart_hub")
+
+    data object DynamicIslandEditor : ScreenRoute("studio_dynamic_island")
+    data object MusicIslandEditor : ScreenRoute("studio_music_island")
+    data object SuperIslandEditor : ScreenRoute("studio_super_island")
+    data object StatusBarEditor : ScreenRoute("studio_status_bar")
+
+    data object IconStudio : ScreenRoute("studio_icons")
+    data object LockScreenStudio : ScreenRoute("studio_lock_screen")
+    data object ClockStudio : ScreenRoute("studio_clock")
+    data object WallpaperStudio : ScreenRoute("studio_wallpaper")
+    data object DepthEffectEditor : ScreenRoute("studio_depth")
+    data object LiquidDockEditor : ScreenRoute("studio_dock")
+
+    data object StandbyStudio : ScreenRoute("studio_standby")
+    data object StandbyExperience : ScreenRoute("experience_standby")
+    data object ChargingStudio : ScreenRoute("studio_charging")
+    data object ChargingExperience : ScreenRoute("experience_charging")
+    data object AmbientDisplay : ScreenRoute("experience_ambient")
+    data object FocusSpace : ScreenRoute("experience_focus")
+
+    data object ControlCenterEditor : ScreenRoute("studio_control_center")
+    data object WidgetStudio : ScreenRoute("studio_widgets")
+    data object GestureSettings : ScreenRoute("studio_gestures")
+    data object NotificationSettings : ScreenRoute("studio_notifications")
+
+    data object ThemeGallery : ScreenRoute("studio_themes")
+    data object ColorLab : ScreenRoute("studio_color_lab")
+    data object TypographyStudio : ScreenRoute("studio_typography")
+    data object MotionStudio : ScreenRoute("studio_motion")
+
     data object Settings : ScreenRoute("settings")
     data object SettingsDetail : ScreenRoute("settings/{section}") {
         fun create(section: String) = "settings/$section"

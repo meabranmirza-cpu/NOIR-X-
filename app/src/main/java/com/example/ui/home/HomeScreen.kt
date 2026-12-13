@@ -2,7 +2,6 @@ package com.example.ui.home
 
 import android.Manifest
 import android.app.Activity
-import android.appwidget.AppWidgetManager
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +42,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -67,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -75,9 +80,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.model.GestureAction
 import com.example.core.model.HomeItem
 import com.example.core.model.NoirWidgetKind
 import com.example.core.model.SwipeDownAction
@@ -86,18 +93,25 @@ import com.example.designsystem.LiquidGlassButton
 import com.example.designsystem.LiquidGlassCard
 import com.example.designsystem.LiquidGlassDock
 import com.example.designsystem.LiquidGlassFloatingAction
-import com.example.designsystem.LiquidGlassIconContainer
 import com.example.designsystem.LiquidGlassSearchBar
 import com.example.designsystem.LiquidGlassWidget
 import com.example.launcher.AvailableAndroidWidget
 import com.example.launcher.NoirLauncherViewModel
 import com.example.launcher.WeatherUiState
+import com.example.live.BatteryLiveState
+import com.example.live.MediaLiveState
 import com.example.ui.components.NoirAppItemTile
 import com.example.ui.components.NoirWallpaperBackground
 import com.example.ui.drawer.AppDrawerOverlay
+import com.example.ui.live.NoirDynamicIslandBar
+import com.example.ui.live.NoirMusicIslandCard
+import com.example.ui.live.NoirStatusBarCompanion
+import com.example.ui.live.NoirSuperIslandStack
+import com.example.ui.studios.NoirStylizedClock
 import com.example.ui.theme.LocalAdaptiveRenderConfig
 import com.example.ui.theme.LocalLauncherSettings
 import com.example.ui.theme.LocalNoirGlassPalette
+import com.example.ui.theme.LocalNoirStudioConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -114,11 +128,21 @@ fun HomeScreen(
     onOpenCircleSearch: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenControlCenter: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenSmartHub: () -> Unit = {},
+    onOpenHomeEditor: () -> Unit = {},
+    onOpenMusicEditor: () -> Unit = {},
+    onOpenStatusBarEditor: () -> Unit = {},
+    onOpenChargingSpace: () -> Unit = {},
+    onOpenStandby: () -> Unit = {},
+    onOpenAmbient: () -> Unit = {},
+    onOpenFocusSpace: () -> Unit = {},
+    onOpenWidgetStudio: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val palette = LocalNoirGlassPalette.current
     val settings = LocalLauncherSettings.current
+    val studio = LocalNoirStudioConfig.current
     val adaptive = LocalAdaptiveRenderConfig.current
     val scope = rememberCoroutineScope()
 
@@ -129,12 +153,15 @@ fun HomeScreen(
     val capabilities by viewModel.deviceCapabilities.collectAsStateWithLifecycle()
     val activeNotifications by viewModel.activeNotifications.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val batteryState by viewModel.batteryState.collectAsStateWithLifecycle()
+    val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
+    val liveActivity by viewModel.liveActivityState.collectAsStateWithLifecycle()
+    val controlState by viewModel.controlState.collectAsStateWithLifecycle()
 
     var editMode by remember { mutableStateOf(false) }
     var openedFolderId by remember { mutableStateOf<String?>(null) }
     var showWidgetPicker by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
-    var showHomeMenu by remember { mutableStateOf(false) }
     var pendingBindWidget by remember { mutableStateOf<Pair<Int, AvailableAndroidWidget>?>(null) }
 
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
@@ -182,19 +209,57 @@ fun HomeScreen(
     }
 
     var currentTimeMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
+    val needSecondsTicker = studio.clockStudio.showSeconds ||
+        studio.statusBar.clockFormat == com.example.core.model.StatusBarClockFormat.WITH_SECONDS
+    LaunchedEffect(needSecondsTicker) {
         while (true) {
             currentTimeMs = System.currentTimeMillis()
-            delay(15_000L)
+            delay(if (needSecondsTicker) 1_000L else 15_000L)
+        }
+    }
+
+    fun dispatchGesture(action: GestureAction) {
+        when (action) {
+            GestureAction.NONE -> Unit
+            GestureAction.APP_DRAWER -> onSetDrawerOpen(true)
+            GestureAction.SEARCH -> onOpenSearch()
+            GestureAction.NOTIFICATION_CENTER -> onOpenNotifications()
+            GestureAction.CONTROL_CENTER -> onOpenControlCenter()
+            GestureAction.SMART_HUB -> onOpenSmartHub()
+            GestureAction.ASSISTANT -> onOpenAssistant()
+            GestureAction.CIRCLE_SEARCH -> onOpenCircleSearch()
+            GestureAction.AMBIENT_DISPLAY -> onOpenAmbient()
+            GestureAction.STANDBY_MODE -> onOpenStandby()
+            GestureAction.FOCUS_SPACE -> {
+                viewModel.updateStudioConfig {
+                    it.copy(focusSpace = it.focusSpace.copy(enabled = !it.focusSpace.enabled))
+                }
+            }
+            GestureAction.HOME_EDITOR -> editMode = true
         }
     }
 
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
+    val swipeThreshold = (115f / studio.gestures.sensitivity.coerceIn(0.5f, 1.8f))
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(drawerOpen, editMode, settings.swipeDownAction) {
+            .pointerInput(drawerOpen, editMode, studio.gestures, settings.swipeDownAction) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (!drawerOpen && !editMode && studio.gestures.enabled) {
+                            dispatchGesture(studio.gestures.doubleTapAction)
+                        }
+                    },
+                    onLongPress = {
+                        if (!drawerOpen && !editMode && studio.gestures.enabled) {
+                            dispatchGesture(studio.gestures.longPressAction)
+                        }
+                    }
+                )
+            }
+            .pointerInput(drawerOpen, editMode, studio.gestures, settings.swipeDownAction) {
                 detectVerticalDragGestures(
                     onDragStart = { dragAccumulator = 0f },
                     onVerticalDrag = { _, dragAmount ->
@@ -202,13 +267,21 @@ fun HomeScreen(
                     },
                     onDragEnd = {
                         if (!drawerOpen && !editMode) {
-                            if (dragAccumulator < -110f) {
-                                onSetDrawerOpen(true)
-                            } else if (dragAccumulator > 110f) {
-                                when (settings.swipeDownAction) {
-                                    SwipeDownAction.NOTIFICATION_CENTER -> onOpenNotifications()
-                                    SwipeDownAction.CONTROL_CENTER -> onOpenControlCenter()
-                                    SwipeDownAction.SEARCH -> onOpenSearch()
+                            if (dragAccumulator < -swipeThreshold) {
+                                if (studio.gestures.enabled) {
+                                    dispatchGesture(studio.gestures.swipeUpAction)
+                                } else {
+                                    onSetDrawerOpen(true)
+                                }
+                            } else if (dragAccumulator > swipeThreshold) {
+                                if (studio.gestures.enabled) {
+                                    dispatchGesture(studio.gestures.swipeDownAction)
+                                } else {
+                                    when (settings.swipeDownAction) {
+                                        SwipeDownAction.NOTIFICATION_CENTER -> onOpenNotifications()
+                                        SwipeDownAction.CONTROL_CENTER -> onOpenControlCenter()
+                                        SwipeDownAction.SEARCH -> onOpenSearch()
+                                    }
                                 }
                             }
                         }
@@ -224,15 +297,24 @@ fun HomeScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // Top Utility Bar (Notifications, Control Center, Settings / Edit)
+            // Priority Feature 4: In-App NOIR Status Bar Companion
+            NoirStatusBarCompanion(
+                timeMs = currentTimeMs,
+                battery = batteryState,
+                control = controlState,
+                notificationCount = activeNotifications.size,
+                onClick = onOpenStatusBarEditor
+            )
+
+            // Top Utility Bar (Notifications, Control Center, Smart Hub, Studio/Edit)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onOpenNotifications,
                         modifier = Modifier
@@ -246,7 +328,7 @@ fun HomeScreen(
                                 contentDescription = stringResource(R.string.notifications_title),
                                 tint = palette.mintHighlight
                             )
-                            if (activeNotifications.isNotEmpty()) {
+                            if (activeNotifications.isNotEmpty() && !studio.focusSpace.hideNotificationBadges) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -270,9 +352,42 @@ fun HomeScreen(
                             tint = palette.mintHighlight
                         )
                     }
+                    IconButton(
+                        onClick = onOpenSmartHub,
+                        modifier = Modifier
+                            .testTag("home_smart_hub_button")
+                            .clip(CircleShape)
+                            .background(palette.glassSurface.copy(alpha = 0.55f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Hub,
+                            contentDescription = "NOIR Smart Hub",
+                            tint = palette.mintHighlight
+                        )
+                    }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (studio.focusSpace.enabled) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.accent.copy(alpha = 0.25f))
+                                .border(1.dp, palette.accentGlow.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .clickable { onOpenFocusSpace() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.DoNotDisturbOn, contentDescription = "Focus Space", tint = palette.accentGlow, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = studio.focusSpace.activeProfileName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.accentGlow
+                            )
+                        }
+                    }
+
                     if (editMode) {
                         LiquidGlassButton(
                             text = stringResource(R.string.home_exit_edit),
@@ -311,7 +426,26 @@ fun HomeScreen(
                 }
             }
 
-            // Clock + Date + Optional Weather Header
+            // Priority Feature 1: NOIR Dynamic Island Pill / Capsule
+            NoirDynamicIslandBar(
+                battery = batteryState,
+                media = mediaState,
+                liveActivity = liveActivity,
+                control = controlState,
+                notifications = activeNotifications,
+                onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                onSkipNext = { viewModel.mediaController.skipNext() },
+                onSkipPrev = { viewModel.mediaController.skipPrevious() },
+                onToggleTimer = { viewModel.clockTimerEngine.toggleTimer() },
+                onResetTimer = { viewModel.clockTimerEngine.resetTimer() },
+                onToggleStopwatch = { viewModel.clockTimerEngine.toggleStopwatch() },
+                onOpenNotifications = onOpenNotifications,
+                onOpenChargingSpace = onOpenChargingSpace,
+                onOpenMusicEditor = onOpenMusicEditor,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
+            // Stylized Clock + Date + Optional Weather Header
             ClockAndWeatherHeader(
                 timeMs = currentTimeMs,
                 showWeather = settings.showWeatherWidget,
@@ -332,7 +466,7 @@ fun HomeScreen(
                 onBarClick = onOpenSearch,
                 onAssistantClick = onOpenAssistant,
                 onCircleSearchClick = onOpenCircleSearch,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
 
             // Edit Mode Toolbar
@@ -367,6 +501,15 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Rounded.Wallpaper, contentDescription = stringResource(R.string.home_wallpaper), tint = palette.mintHighlight)
                     }
+                    IconButton(
+                        onClick = onOpenHomeEditor,
+                        modifier = Modifier
+                            .testTag("home_open_studio_editor")
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.glassSurface.copy(alpha = 0.72f))
+                    ) {
+                        Icon(Icons.Rounded.DashboardCustomize, contentDescription = "Home Editor Studio", tint = palette.accentGlow)
+                    }
                 }
             }
 
@@ -379,15 +522,43 @@ fun HomeScreen(
             ) { pageIndex ->
                 val page = pages.getOrNull(pageIndex)
                 if (page != null) {
+                    val visibleItems = remember(page.items, studio.focusSpace, editMode) {
+                        if (!editMode && studio.focusSpace.enabled && studio.focusSpace.allowedPackages.isNotEmpty()) {
+                            page.items.filter { item ->
+                                item !is HomeItem.AppShortcut || item.packageName in studio.focusSpace.allowedPackages
+                            }
+                        } else {
+                            page.items
+                        }
+                    }
+
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(settings.gridColumns),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        // Priority Feature 3: NOIR Super Island Stack on Primary Page
+                        if (pageIndex == 0 && studio.superIsland.enabled && !editMode) {
+                            item(key = "super_island_header", span = { GridItemSpan(maxLineSpan) }) {
+                                NoirSuperIslandStack(
+                                    battery = batteryState,
+                                    media = mediaState,
+                                    liveActivity = liveActivity,
+                                    control = controlState,
+                                    notifications = activeNotifications,
+                                    onOpenMusicEditor = onOpenMusicEditor,
+                                    onOpenChargingSpace = onOpenChargingSpace,
+                                    onOpenNotifications = onOpenNotifications,
+                                    onOpenSmartHub = onOpenSmartHub,
+                                    onToggleTimer = { viewModel.clockTimerEngine.toggleTimer() }
+                                )
+                            }
+                        }
+
                         itemsIndexed(
-                            items = page.items,
+                            items = visibleItems,
                             key = { _, item -> item.id },
                             span = { _, item ->
                                 GridItemSpan(item.spanX.coerceIn(1, settings.gridColumns))
@@ -447,15 +618,30 @@ fun HomeScreen(
                                             widget = item,
                                             timeMs = currentTimeMs,
                                             weatherState = weatherState,
+                                            batteryState = batteryState,
+                                            mediaState = mediaState,
                                             adaptiveLabel = adaptive.effectiveProfile.name,
                                             ramText = "${capabilities.availableRamMb}MB / ${capabilities.totalRamMb}MB",
                                             thermalText = capabilities.thermalStatusLabel,
+                                            onTogglePlayPause = { viewModel.mediaController.togglePlayPause() },
+                                            onSkipNext = { viewModel.mediaController.skipNext() },
+                                            onSkipPrev = { viewModel.mediaController.skipPrevious() },
+                                            onSeekTo = { pos -> viewModel.mediaController.seekTo(pos) },
                                             onLongPress = { editMode = true },
                                             onClick = {
-                                                if (item.kind == NoirWidgetKind.WEATHER) {
-                                                    viewModel.refreshWeather()
+                                                when (item.kind) {
+                                                    NoirWidgetKind.WEATHER -> viewModel.refreshWeather()
+                                                    NoirWidgetKind.BATTERY -> onOpenChargingSpace()
+                                                    NoirWidgetKind.MUSIC -> onOpenMusicEditor()
+                                                    NoirWidgetKind.QUICK_NOTE -> onOpenWidgetStudio()
+                                                    NoirWidgetKind.SHORTCUTS -> onOpenSmartHub()
+                                                    else -> Unit
                                                 }
-                                            }
+                                            },
+                                            onOpenSmartHub = onOpenSmartHub,
+                                            onOpenStandby = onOpenStandby,
+                                            onOpenFocus = onOpenFocusSpace,
+                                            onOpenSettings = onOpenSettings
                                         )
                                         if (editMode) {
                                             WidgetEditControls(
@@ -570,7 +756,7 @@ fun HomeScreen(
                 }
             }
 
-            // Favorite App Dock
+            // Favorite App Dock (Styled by Liquid Dock Studio)
             LiquidGlassDock {
                 dockItems.take(settings.dockSlotCount).forEach { dockItem ->
                     val app = installedApps.firstOrNull { it.packageName == dockItem.packageName }
@@ -733,7 +919,7 @@ private fun ClockAndWeatherHeader(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalNoirGlassPalette.current
-    val timeText = remember(timeMs) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timeMs)) }
+    val studio = LocalNoirStudioConfig.current
     val dateText = remember(timeMs) { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(timeMs)) }
 
     Row(
@@ -742,10 +928,9 @@ private fun ClockAndWeatherHeader(
         verticalAlignment = Alignment.Bottom
     ) {
         Column {
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.textPrimary
+            NoirStylizedClock(
+                timeMs = timeMs,
+                config = studio.clockStudio
             )
             Text(
                 text = dateText,
@@ -817,29 +1002,85 @@ private fun NoirGlassWidgetCard(
     widget: HomeItem.NoirWidget,
     timeMs: Long,
     weatherState: WeatherUiState,
+    batteryState: BatteryLiveState,
+    mediaState: MediaLiveState,
     adaptiveLabel: String,
     ramText: String,
     thermalText: String,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrev: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onLongPress: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onOpenSmartHub: () -> Unit,
+    onOpenStandby: () -> Unit,
+    onOpenFocus: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val palette = LocalNoirGlassPalette.current
-    val minHeight = (widget.spanY * 88).dp
-    LiquidGlassWidget(
-        title = widget.kind.label,
-        trailingBadge = adaptiveLabel,
-        onClick = onClick,
-        onLongPress = onLongPress,
+    val studio = LocalNoirStudioConfig.current
+    val wCfg = studio.widgetStudio
+
+    if (widget.kind == NoirWidgetKind.MUSIC) {
+        NoirMusicIslandCard(
+            media = mediaState,
+            onTogglePlayPause = onTogglePlayPause,
+            onSkipNext = onSkipNext,
+            onSkipPrev = onSkipPrev,
+            onSeekTo = onSeekTo,
+            onOpenMusicEditor = onClick,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+
+    val minHeight = (widget.spanY * 92).dp
+    val accent = Color(wCfg.accentHex)
+
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(minHeight)
+            .height(minHeight),
+        shape = RoundedCornerShape(wCfg.cornerRadiusDp.dp),
+        elevation = wCfg.shadowDp.dp,
+        alphaOverride = wCfg.bgOpacity,
+        accentBorder = true,
+        onClick = onClick,
+        onLongPress = onLongPress
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = widget.kind.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = accent
+            )
+            Text(
+                text = adaptiveLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(accent.copy(alpha = 0.20f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+
         when (widget.kind) {
             NoirWidgetKind.CLOCK -> {
                 val full = remember(timeMs) { SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(timeMs)) }
                 val day = remember(timeMs) { SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault()).format(Date(timeMs)) }
-                Text(full, style = MaterialTheme.typography.headlineLarge, color = palette.textPrimary)
-                Text(day, style = MaterialTheme.typography.bodySmall, color = palette.mintHighlight)
+                Text(
+                    full,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = (28f * wCfg.textScale).sp),
+                    color = palette.textPrimary
+                )
+                Text(day, style = MaterialTheme.typography.bodySmall, color = accent)
             }
             NoirWidgetKind.WEATHER -> {
                 val detail = when (weatherState) {
@@ -850,7 +1091,11 @@ private fun NoirGlassWidgetCard(
                     is WeatherUiState.Error -> weatherState.message
                     WeatherUiState.Idle -> stringResource(R.string.home_weather_tap_refresh)
                 }
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * wCfg.textScale).sp),
+                    color = palette.textPrimary
+                )
             }
             NoirWidgetKind.SYSTEM_PULSE -> {
                 Row(
@@ -858,10 +1103,68 @@ private fun NoirGlassWidgetCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("RAM: $ramText", style = MaterialTheme.typography.labelSmall, color = palette.textPrimary)
-                    Text("Thermal: $thermalText", style = MaterialTheme.typography.labelSmall, color = palette.mintHighlight)
+                    Text("Thermal: $thermalText", style = MaterialTheme.typography.labelSmall, color = accent)
                 }
             }
+            NoirWidgetKind.BATTERY -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = accent)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "${batteryState.levelPercent}% • ${batteryState.plugTypeLabel}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.textPrimary
+                        )
+                    }
+                    Text(
+                        "${batteryState.temperatureC}°C",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent
+                    )
+                }
+            }
+            NoirWidgetKind.QUICK_NOTE -> {
+                Text(
+                    text = wCfg.quickNoteText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * wCfg.textScale).sp),
+                    color = palette.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            NoirWidgetKind.SHORTCUTS -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WidgetChipButton("Smart Hub", onClick = onOpenSmartHub, modifier = Modifier.weight(1f))
+                    WidgetChipButton("Standby", onClick = onOpenStandby, modifier = Modifier.weight(1f))
+                    WidgetChipButton("Focus", onClick = onOpenFocus, modifier = Modifier.weight(1f))
+                    WidgetChipButton("Studio", onClick = onOpenSettings, modifier = Modifier.weight(1f))
+                }
+            }
+            NoirWidgetKind.MUSIC -> Unit
         }
+    }
+}
+
+@Composable
+private fun WidgetChipButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalNoirGlassPalette.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.accent.copy(alpha = 0.22f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary, maxLines = 1)
     }
 }
 
@@ -958,3 +1261,4 @@ private fun WidgetEditControls(
         }
     }
 }
+

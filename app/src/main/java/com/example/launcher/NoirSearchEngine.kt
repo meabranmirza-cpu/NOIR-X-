@@ -27,14 +27,20 @@ object NoirSearchEngine {
             .map { it.first }
     }
 
-    fun buildSuggestions(query: String, apps: List<AppInfo>, recentSearches: List<String>): List<String> {
+    fun buildSuggestions(
+        query: String,
+        apps: List<AppInfo>,
+        recentSearches: List<String>,
+        hiddenPackages: Set<String> = emptySet()
+    ): List<String> {
+        val visibleApps = if (hiddenPackages.isEmpty()) apps else apps.filterNot { it.packageName in hiddenPackages }
         val q = query.trim()
         if (q.isEmpty()) {
             val fromRecent = recentSearches.take(4)
-            val fromApps = apps.take(4).map { it.label }
+            val fromApps = visibleApps.take(4).map { it.label }
             return (fromRecent + fromApps).distinct().take(6)
         }
-        val matchingApps = searchApps(q, apps).take(4).map { it.label }
+        val matchingApps = searchApps(q, visibleApps, hiddenPackages).take(4).map { it.label }
         val matchingRecent = recentSearches.filter { it.contains(q, ignoreCase = true) }.take(3)
         return (matchingApps + matchingRecent).distinct().take(6)
     }

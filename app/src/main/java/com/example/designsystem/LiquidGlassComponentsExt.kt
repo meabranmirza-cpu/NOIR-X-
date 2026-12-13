@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -218,7 +219,7 @@ fun LiquidGlassNotificationCard(
             if (onDismiss != null) {
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -264,6 +265,9 @@ fun LiquidGlassControlTile(
         targetValue = if (active) palette.accent.copy(alpha = 0.72f) else palette.glassSurface.copy(alpha = 0.68f),
         label = "tile_bg"
     )
+    val brightAccent = palette.accent.luminance() > 0.55f
+    val activePrimaryText = if (brightAccent) Color(0xFF050706) else Color(0xFFDDE9E2)
+    val activeSecondaryText = if (brightAccent) Color(0xFF1A241F) else Color(0xFFA9C9B8)
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = 68.dp)
@@ -290,7 +294,7 @@ fun LiquidGlassControlTile(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = if (active) Color(0xFFDDE9E2) else palette.mintHighlight,
+                tint = if (active) activePrimaryText else palette.mintHighlight,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -299,14 +303,14 @@ fun LiquidGlassControlTile(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (active) Color(0xFFDDE9E2) else palette.textPrimary,
+                color = if (active) activePrimaryText else palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (active) Color(0xFFA9C9B8) else palette.textSecondary,
+                color = if (active) activeSecondaryText else palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -509,6 +513,8 @@ fun LiquidGlassFloatingAction(
     label: String? = null
 ) {
     val palette = LocalNoirGlassPalette.current
+    val blendedLuma = palette.accent.luminance() * 0.45f + palette.glassSurface.luminance() * 0.55f
+    val fgColor = if (blendedLuma > 0.45f) Color(0xFF050706) else Color(0xFFDDE9E2)
     Row(
         modifier = modifier
             .defaultMinSize(minWidth = 54.dp, minHeight = 54.dp)
@@ -527,7 +533,7 @@ fun LiquidGlassFloatingAction(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color(0xFFDDE9E2),
+            tint = fgColor,
             modifier = Modifier.size(22.dp)
         )
         if (label != null) {
@@ -535,7 +541,7 @@ fun LiquidGlassFloatingAction(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = Color(0xFFDDE9E2)
+                color = fgColor
             )
         }
     }

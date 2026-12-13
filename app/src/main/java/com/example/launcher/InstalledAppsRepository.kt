@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "InstalledAppsRepo"
 
@@ -37,7 +38,7 @@ class InstalledAppsRepository(private val context: Context) {
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
 
     private val iconCache = LruCache<String, ImageBitmap>(180)
-    private val localLaunchTimestamps = mutableMapOf<String, Long>()
+    private val localLaunchTimestamps = ConcurrentHashMap<String, Long>()
 
     private var receiverRegistered = false
     private val packageReceiver = object : BroadcastReceiver() {
@@ -55,6 +56,7 @@ class InstalledAppsRepository(private val context: Context) {
         }
     }
 
+    @Volatile
     private var onExternalChangeCallback: (() -> Unit)? = null
 
     private fun refreshAppsSyncAsyncHint() {

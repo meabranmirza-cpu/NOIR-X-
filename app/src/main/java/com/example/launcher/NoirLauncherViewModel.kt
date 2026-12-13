@@ -20,12 +20,24 @@ import com.example.core.model.DockItem
 import com.example.core.model.HomeItem
 import com.example.core.model.HomePage
 import com.example.core.model.LauncherSettings
+import com.example.core.model.NoirCustomProfile
+import com.example.core.model.NoirCustomTheme
+import com.example.core.model.NoirProfileKind
+import com.example.core.model.NoirStudioConfig
 import com.example.core.model.NoirWidgetKind
 import com.example.core.model.NotificationItem
+import com.example.core.model.ThemeMode
+import com.example.live.BatteryLiveState
+import com.example.live.LiveActivityState
+import com.example.live.MediaLiveState
+import com.example.live.NoirBatteryController
+import com.example.live.NoirClockTimerEngine
+import com.example.live.NoirMediaSessionController
 import com.example.notifications.NotificationBridge
 import com.example.performance.NoirAdaptiveEngine
 import com.example.storage.NoirDataStore
 import com.example.storage.NoirDatabase
+import com.example.storage.NoirStudioDefaults
 import com.example.storage.NotificationHistoryEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,13 +64,39 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
     val widgetHostManager = NoirWidgetHostManager(appContext)
     val weatherRepository = WeatherRepository(appContext)
     val controlController = ControlCenterController(appContext)
+    val batteryController = NoirBatteryController(appContext)
+    val mediaController = NoirMediaSessionController(appContext)
+    val clockTimerEngine = NoirClockTimerEngine(appContext)
 
     val settings: StateFlow<LauncherSettings> = flow {
         emitAll(dataStore.settingsFlow)
     }.catch { e ->
         Log.w(TAG, "Settings flow failed", e)
         emit(LauncherSettings())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LauncherSettings())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+
+    val studioConfig: StateFlow<NoirStudioConfig> = flow {
+        emitAll(dataStore.studioConfigFlow)
+    }.catch { e ->
+        Log.w(TAG, "Studio config flow failed", e)
+        emit(NoirStudioConfig())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, NoirStudioConfig())
+
+    val themes: StateFlow<List<NoirCustomTheme>> = flow {
+        emitAll(dataStore.customThemesFlow)
+    }.catch {
+        emit(NoirStudioDefaults.builtInThemes)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NoirStudioDefaults.builtInThemes)
+
+    val profiles: StateFlow<List<NoirCustomProfile>> = flow {
+        emitAll(dataStore.customProfilesFlow)
+    }.catch {
+        emit(NoirStudioDefaults.builtInProfiles)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NoirStudioDefaults.builtInProfiles)
+
+    val batteryState: StateFlow<BatteryLiveState> = batteryController.state
+    val mediaState: StateFlow<MediaLiveState> = mediaController.state
+    val liveActivityState: StateFlow<LiveActivityState> = clockTimerEngine.state
 
     val homePages: StateFlow<List<HomePage>> = flow {
         emitAll(dataStore.homePagesFlow)
@@ -113,6 +151,9 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
+    private val _isStudioLoaded = MutableStateFlow(false)
+    val isStudioLoaded: StateFlow<Boolean> = _isStudioLoaded.asStateFlow()
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             _isOnline.value = true
@@ -125,10 +166,23 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         viewModelScope.launch {
+            try {
+                dataStore.settingsFlow.first()
+                dataStore.studioConfigFlow.first()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Initial preferences preload failed", t)
+            } finally {
+                _isStudioLoaded.value = true
+            }
+        }
+        viewModelScope.launch {
             yield()
             try {
                 adaptiveEngine.initialize()
                 controlController.initialize()
+                batteryController.start()
+                mediaController.start()
+                clockTimerEngine.refreshNextAlarm()
                 appsRepository.registerPackageListeners {
                     viewModelScope.launch { appsRepository.refreshInstalledApps() }
                 }
@@ -213,6 +267,9 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
         appsRepository.unregisterPackageListeners()
         adaptiveEngine.release()
         controlController.release()
+        batteryController.stop()
+        mediaController.release()
+        clockTimerEngine.release()
         try {
             val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             cm?.unregisterNetworkCallback(networkCallback)
@@ -228,6 +285,9 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
             _hasNotificationAccess.value = ApiCompat.isNotificationListenerEnabled(appContext)
             _hasUsageAccess.value = ApiCompat.hasUsageStatsPermission(appContext)
             controlController.refresh()
+            batteryController.refreshNow()
+            mediaController.refreshSessions()
+            clockTimerEngine.refreshNextAlarm()
             adaptiveEngine.refresh(settings.value)
             if (_hasNotificationAccess.value) {
                 NotificationBridge.refreshNow()
@@ -261,9 +321,178 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
 
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         viewModelScope.launch {
-            val updated = transform(settings.value)
-            dataStore.saveSettings(updated)
+            val updated = dataStore.updateSettings(transform)
             adaptiveEngine.refresh(updated)
+        }
+    }
+
+    fun updateStudioConfig(transform: (NoirStudioConfig) -> NoirStudioConfig) {
+        viewModelScope.launch {
+            dataStore.updateStudioConfig(transform)
+        }
+    }
+
+    fun updateSettingsAndStudio(
+        transform: (LauncherSettings, NoirStudioConfig) -> Pair<LauncherSettings, NoirStudioConfig>
+    ) {
+        viewModelScope.launch {
+            val (updatedSettings, _) = dataStore.updateSettingsAndStudio(transform)
+            adaptiveEngine.refresh(updatedSettings)
+        }
+    }
+
+    fun completeOnboarding() {
+        updateStudioConfig { it.copy(onboardingCompleted = true) }
+    }
+
+    fun applyTheme(theme: NoirCustomTheme) {
+        viewModelScope.launch {
+            val (nextSettings, _) = dataStore.updateSettingsAndStudio { curSettings, curStudio ->
+                val nextStudio = curStudio.copy(
+                    activeThemeId = theme.id,
+                    iconStudio = curStudio.iconStudio.copy(style = theme.iconStyle, tintColorHex = theme.accentHex),
+                    liquidDock = curStudio.liquidDock.copy(style = theme.dockStyle),
+                    colorLab = curStudio.colorLab.copy(
+                        enabled = true,
+                        primaryAccentHex = theme.accentHex,
+                        backgroundHex = theme.surfaceHex,
+                        surfaceHex = theme.deepBgHex,
+                        highlightHex = theme.highlightHex,
+                        surfaceTransparency = theme.glassTransparency
+                    )
+                )
+                val updatedSettings = curSettings.copy(
+                    themeMode = if (theme.darkMode) ThemeMode.DARK else ThemeMode.LIGHT,
+                    blurIntensity = theme.blurIntensity,
+                    glassTransparency = theme.glassTransparency
+                )
+                updatedSettings to nextStudio
+            }
+            adaptiveEngine.refresh(nextSettings)
+            _statusBanner.value = "Applied theme: ${theme.name}"
+        }
+    }
+
+    fun saveCustomTheme(name: String) {
+        viewModelScope.launch {
+            val st = studioConfig.value
+            val curSettings = settings.value
+            val newTheme = NoirCustomTheme(
+                id = "custom_theme_${UUID.randomUUID().toString().take(8)}",
+                name = name.ifBlank { "Custom Glass" },
+                isBuiltIn = false,
+                darkMode = curSettings.themeMode != ThemeMode.LIGHT,
+                accentHex = if (st.colorLab.enabled) st.colorLab.primaryAccentHex else curSettings.accentPreset.hex,
+                deepBgHex = st.colorLab.surfaceHex,
+                surfaceHex = st.colorLab.backgroundHex,
+                highlightHex = st.colorLab.highlightHex,
+                iconStyle = st.iconStudio.style,
+                dockStyle = st.liquidDock.style,
+                blurIntensity = curSettings.blurIntensity,
+                glassTransparency = curSettings.glassTransparency
+            )
+            val customOnly = themes.value.filterNot { it.isBuiltIn } + newTheme
+            dataStore.saveCustomThemes(customOnly)
+            updateStudioConfig { it.copy(activeThemeId = newTheme.id) }
+            _statusBanner.value = "Saved theme: ${newTheme.name}"
+        }
+    }
+
+    fun renameCustomTheme(id: String, newName: String) {
+        viewModelScope.launch {
+            val trimmed = newName.trim()
+            if (trimmed.isEmpty()) return@launch
+            val updated = themes.value.filterNot { it.isBuiltIn }.map {
+                if (it.id == id) it.copy(name = trimmed) else it
+            }
+            dataStore.saveCustomThemes(updated)
+        }
+    }
+
+    fun duplicateTheme(theme: NoirCustomTheme) {
+        viewModelScope.launch {
+            val copy = theme.copy(
+                id = "custom_theme_${UUID.randomUUID().toString().take(8)}",
+                name = "${theme.name} Copy",
+                isBuiltIn = false
+            )
+            val updated = themes.value.filterNot { it.isBuiltIn } + copy
+            dataStore.saveCustomThemes(updated)
+        }
+    }
+
+    fun deleteCustomTheme(id: String) {
+        viewModelScope.launch {
+            val updated = themes.value.filterNot { it.isBuiltIn || it.id == id }
+            dataStore.saveCustomThemes(updated)
+        }
+    }
+
+    fun applyProfile(profile: NoirCustomProfile) {
+        viewModelScope.launch {
+            val theme = themes.value.firstOrNull { it.id == profile.themeId }
+                ?: NoirStudioDefaults.builtInThemes.first()
+            val (nextSettings, _) = dataStore.updateSettingsAndStudio { curSettings, curStudio ->
+                val nextStudio = curStudio.copy(
+                    activeProfileId = profile.id,
+                    activeThemeId = theme.id,
+                    iconStudio = curStudio.iconStudio.copy(style = theme.iconStyle, tintColorHex = theme.accentHex),
+                    liquidDock = curStudio.liquidDock.copy(style = theme.dockStyle),
+                    colorLab = curStudio.colorLab.copy(
+                        enabled = true,
+                        primaryAccentHex = theme.accentHex,
+                        backgroundHex = theme.surfaceHex,
+                        surfaceHex = theme.deepBgHex,
+                        highlightHex = theme.highlightHex,
+                        surfaceTransparency = theme.glassTransparency
+                    ),
+                    dynamicIsland = curStudio.dynamicIsland.copy(enabled = profile.islandEnabled),
+                    musicIsland = curStudio.musicIsland.copy(enabled = profile.musicIslandEnabled),
+                    statusBar = curStudio.statusBar.copy(enabled = profile.statusBarEnabled),
+                    focusSpace = curStudio.focusSpace.copy(enabled = profile.kind == NoirProfileKind.GAMING)
+                )
+                val updatedSettings = curSettings.copy(
+                    themeMode = if (theme.darkMode) ThemeMode.DARK else ThemeMode.LIGHT,
+                    blurIntensity = theme.blurIntensity,
+                    glassTransparency = theme.glassTransparency,
+                    batterySaverEnabled = profile.batterySaver
+                )
+                updatedSettings to nextStudio
+            }
+            adaptiveEngine.refresh(nextSettings)
+            _statusBanner.value = "Profile active: ${profile.name}"
+        }
+    }
+
+    fun saveCustomProfile(name: String) {
+        viewModelScope.launch {
+            val st = studioConfig.value
+            val created = NoirCustomProfile(
+                id = "custom_prof_${UUID.randomUUID().toString().take(8)}",
+                name = name.ifBlank { "My Profile" },
+                kind = NoirProfileKind.EMERALD,
+                isBuiltIn = false,
+                themeId = st.activeThemeId,
+                islandEnabled = st.dynamicIsland.enabled,
+                musicIslandEnabled = st.musicIsland.enabled,
+                statusBarEnabled = st.statusBar.enabled,
+                batterySaver = settings.value.batterySaverEnabled
+            )
+            dataStore.saveCustomProfiles(profiles.value.filterNot { it.isBuiltIn } + created)
+            updateStudioConfig { it.copy(activeProfileId = created.id) }
+        }
+    }
+
+    fun deleteCustomProfile(id: String) {
+        viewModelScope.launch {
+            dataStore.saveCustomProfiles(profiles.value.filterNot { it.isBuiltIn || it.id == id })
+        }
+    }
+
+    fun resetAllCustomization() {
+        viewModelScope.launch {
+            dataStore.resetAllCustomizationToDefaults()
+            _statusBanner.value = "All NOIR X settings reset to defaults"
         }
     }
 
@@ -298,177 +527,219 @@ class NoirLauncherViewModel(application: Application) : AndroidViewModel(applica
     // Home screen & Folder management
     fun addAppToHome(pageIndex: Int, app: AppInfo) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (pages.isEmpty()) return@launch
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val newItem = HomeItem.AppShortcut(
-                id = "sc_${app.packageName}_${UUID.randomUUID().toString().take(6)}",
-                packageName = app.packageName,
-                activityName = app.activityName,
-                label = app.label
-            )
-            pages[idx] = pages[idx].copy(items = pages[idx].items + newItem)
-            dataStore.saveHomePages(pages)
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val newItem = HomeItem.AppShortcut(
+                    id = "sc_${app.packageName}_${UUID.randomUUID().toString().take(6)}",
+                    packageName = app.packageName,
+                    activityName = app.activityName,
+                    label = app.label
+                )
+                pages[idx] = pages[idx].copy(items = pages[idx].items + newItem)
+                pages
+            }
             _statusBanner.value = "${app.label} added to Home"
         }
     }
 
     fun removeItemFromHome(pageIndex: Int, itemId: String) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val target = pages[idx].items.firstOrNull { it.id == itemId }
-            if (target is HomeItem.AndroidWidget) {
-                widgetHostManager.deleteWidgetId(target.appWidgetId)
+            var removedWidgetId: Int? = null
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val target = pages[idx].items.firstOrNull { it.id == itemId }
+                if (target is HomeItem.AndroidWidget) {
+                    removedWidgetId = target.appWidgetId
+                }
+                pages[idx] = pages[idx].copy(items = pages[idx].items.filterNot { it.id == itemId })
+                pages
             }
-            pages[idx] = pages[idx].copy(items = pages[idx].items.filterNot { it.id == itemId })
-            dataStore.saveHomePages(pages)
+            removedWidgetId?.let { widgetHostManager.deleteWidgetId(it) }
         }
     }
 
     fun moveItemInPage(pageIndex: Int, fromIndex: Int, toIndex: Int) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val items = pages[idx].items.toMutableList()
-            if (fromIndex !in items.indices || toIndex !in items.indices) return@launch
-            val moved = items.removeAt(fromIndex)
-            items.add(toIndex, moved)
-            pages[idx] = pages[idx].copy(items = items)
-            dataStore.saveHomePages(pages)
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val items = pages[idx].items.toMutableList()
+                if (fromIndex !in items.indices || toIndex !in items.indices) return@updateHomePages current
+                val moved = items.removeAt(fromIndex)
+                items.add(toIndex, moved)
+                pages[idx] = pages[idx].copy(items = items)
+                pages
+            }
         }
     }
 
     fun moveItemToPage(fromPage: Int, itemId: String, toPage: Int) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (fromPage !in pages.indices || toPage !in pages.indices || fromPage == toPage) return@launch
-            val item = pages[fromPage].items.firstOrNull { it.id == itemId } ?: return@launch
-            pages[fromPage] = pages[fromPage].copy(items = pages[fromPage].items.filterNot { it.id == itemId })
-            pages[toPage] = pages[toPage].copy(items = pages[toPage].items + item)
-            dataStore.saveHomePages(pages)
+            dataStore.updateHomePages { current ->
+                if (fromPage !in current.indices || toPage !in current.indices || fromPage == toPage) {
+                    return@updateHomePages current
+                }
+                val item = current[fromPage].items.firstOrNull { it.id == itemId }
+                    ?: return@updateHomePages current
+                val pages = current.toMutableList()
+                pages[fromPage] = pages[fromPage].copy(items = pages[fromPage].items.filterNot { it.id == itemId })
+                pages[toPage] = pages[toPage].copy(items = pages[toPage].items + item)
+                pages
+            }
         }
     }
 
     fun createFolder(pageIndex: Int, name: String, packageNames: List<String>) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (pages.isEmpty()) return@launch
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val folder = HomeItem.Folder(
-                id = "fld_${UUID.randomUUID().toString().take(8)}",
-                name = name.ifBlank { "Glass Folder" },
-                packageNames = packageNames.distinct(),
-                accentTintHex = settings.value.accentPreset.hex
-            )
-            pages[idx] = pages[idx].copy(items = pages[idx].items + folder)
-            dataStore.saveHomePages(pages)
+            val accentHex = settings.value.accentPreset.hex
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val folder = HomeItem.Folder(
+                    id = "fld_${UUID.randomUUID().toString().take(8)}",
+                    name = name.ifBlank { "Glass Folder" },
+                    packageNames = packageNames.distinct(),
+                    accentTintHex = accentHex
+                )
+                pages[idx] = pages[idx].copy(items = pages[idx].items + folder)
+                pages
+            }
         }
     }
 
     fun updateFolder(pageIndex: Int, folderId: String, transform: (HomeItem.Folder) -> HomeItem.Folder) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val updatedItems = pages[idx].items.map { item ->
-                if (item is HomeItem.Folder && item.id == folderId) transform(item) else item
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val updatedItems = pages[idx].items.map { item ->
+                    if (item is HomeItem.Folder && item.id == folderId) transform(item) else item
+                }
+                pages[idx] = pages[idx].copy(items = updatedItems)
+                pages
             }
-            pages[idx] = pages[idx].copy(items = updatedItems)
-            dataStore.saveHomePages(pages)
         }
     }
 
     fun addNoirWidget(pageIndex: Int, kind: NoirWidgetKind) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (pages.isEmpty()) return@launch
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val widget = HomeItem.NoirWidget(
-                id = "nw_${kind.name}_${UUID.randomUUID().toString().take(6)}",
-                kind = kind,
-                spanX = settings.value.gridColumns,
-                spanY = if (kind == NoirWidgetKind.CLOCK) 2 else 1
-            )
-            pages[idx] = pages[idx].copy(items = pages[idx].items + widget)
-            dataStore.saveHomePages(pages)
+            val cols = settings.value.gridColumns
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val widget = HomeItem.NoirWidget(
+                    id = "nw_${kind.name}_${UUID.randomUUID().toString().take(6)}",
+                    kind = kind,
+                    spanX = cols,
+                    spanY = if (kind == NoirWidgetKind.CLOCK) 2 else 1
+                )
+                pages[idx] = pages[idx].copy(items = pages[idx].items + widget)
+                pages
+            }
         }
     }
 
     fun addAndroidWidget(pageIndex: Int, appWidgetId: Int, providerPackage: String, label: String) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (pages.isEmpty()) return@launch
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val widget = HomeItem.AndroidWidget(
-                id = "aw_${appWidgetId}",
-                appWidgetId = appWidgetId,
-                providerPackage = providerPackage,
-                label = label,
-                spanX = settings.value.gridColumns,
-                spanY = 2
-            )
-            pages[idx] = pages[idx].copy(items = pages[idx].items + widget)
-            dataStore.saveHomePages(pages)
+            val cols = settings.value.gridColumns
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val widget = HomeItem.AndroidWidget(
+                    id = "aw_${appWidgetId}",
+                    appWidgetId = appWidgetId,
+                    providerPackage = providerPackage,
+                    label = label,
+                    spanX = cols,
+                    spanY = 2
+                )
+                pages[idx] = pages[idx].copy(items = pages[idx].items + widget)
+                pages
+            }
         }
     }
 
     fun resizeWidget(pageIndex: Int, itemId: String, newSpanY: Int) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            val idx = pageIndex.coerceIn(0, pages.lastIndex)
-            val updatedItems = pages[idx].items.map { item ->
-                if (item.id == itemId) {
-                    when (item) {
-                        is HomeItem.NoirWidget -> item.copy(spanY = newSpanY.coerceIn(1, 3))
-                        is HomeItem.AndroidWidget -> item.copy(spanY = newSpanY.coerceIn(1, 4))
-                        else -> item
+            dataStore.updateHomePages { current ->
+                if (current.isEmpty()) return@updateHomePages current
+                val pages = current.toMutableList()
+                val idx = pageIndex.coerceIn(0, pages.lastIndex)
+                val updatedItems = pages[idx].items.map { item ->
+                    if (item.id == itemId) {
+                        when (item) {
+                            is HomeItem.NoirWidget -> item.copy(spanY = newSpanY.coerceIn(1, 3))
+                            is HomeItem.AndroidWidget -> item.copy(spanY = newSpanY.coerceIn(1, 4))
+                            else -> item
+                        }
+                    } else {
+                        item
                     }
-                } else {
-                    item
                 }
+                pages[idx] = pages[idx].copy(items = updatedItems)
+                pages
             }
-            pages[idx] = pages[idx].copy(items = updatedItems)
-            dataStore.saveHomePages(pages)
         }
     }
 
     fun addHomePage() {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            pages.add(HomePage(id = "page_${UUID.randomUUID().toString().take(6)}"))
-            dataStore.saveHomePages(pages)
+            dataStore.updateHomePages { current ->
+                current + HomePage(id = "page_${UUID.randomUUID().toString().take(6)}")
+            }
         }
     }
 
     fun removeHomePage(pageIndex: Int) {
         viewModelScope.launch {
-            val pages = homePages.value.toMutableList()
-            if (pages.size <= 1 || pageIndex !in pages.indices) return@launch
-            pages[pageIndex].items.filterIsInstance<HomeItem.AndroidWidget>().forEach {
-                widgetHostManager.deleteWidgetId(it.appWidgetId)
+            val removedWidgetIds = mutableListOf<Int>()
+            dataStore.updateHomePages { current ->
+                if (current.size <= 1 || pageIndex !in current.indices) return@updateHomePages current
+                val pages = current.toMutableList()
+                pages[pageIndex].items.filterIsInstance<HomeItem.AndroidWidget>().forEach {
+                    removedWidgetIds.add(it.appWidgetId)
+                }
+                pages.removeAt(pageIndex)
+                pages
             }
-            pages.removeAt(pageIndex)
-            dataStore.saveHomePages(pages)
+            removedWidgetIds.forEach { widgetHostManager.deleteWidgetId(it) }
         }
     }
 
     fun pinToDock(app: AppInfo) {
         viewModelScope.launch {
-            val maxSlots = settings.value.dockSlotCount
-            val current = dockItems.value.toMutableList()
-            if (current.any { it.packageName == app.packageName }) return@launch
-            if (current.size >= maxSlots) {
-                current.removeAt(current.lastIndex)
+            var added = false
+            dataStore.updateDockItems { saved ->
+                val maxSlots = settings.value.dockSlotCount
+                if (saved.any { it.packageName == app.packageName }) return@updateDockItems saved
+                val current = saved.toMutableList()
+                if (current.size >= maxSlots && current.isNotEmpty()) {
+                    current.removeAt(current.lastIndex)
+                }
+                current.add(DockItem(app.packageName, app.activityName, app.label))
+                added = true
+                current
             }
-            current.add(DockItem(app.packageName, app.activityName, app.label))
-            dataStore.saveDockItems(current)
-            _statusBanner.value = "${app.label} pinned to Dock"
+            if (added) {
+                _statusBanner.value = "${app.label} pinned to Dock"
+            }
         }
     }
 
     fun unpinFromDock(packageName: String) {
         viewModelScope.launch {
-            dataStore.saveDockItems(dockItems.value.filterNot { it.packageName == packageName })
+            dataStore.updateDockItems { saved ->
+                saved.filterNot { it.packageName == packageName }
+            }
         }
     }
 

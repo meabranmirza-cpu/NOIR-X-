@@ -138,10 +138,20 @@ class ScreenCaptureService : Service() {
             )
 
             var handled = false
+            val timeoutRunnable = Runnable {
+                if (!handled) {
+                    handled = true
+                    ScreenCaptureBridge.onError("Screen capture timed out. Please try again.")
+                    stopSelfCleanly()
+                }
+            }
+            handler.postDelayed(timeoutRunnable, 4000L)
+
             reader.setOnImageAvailableListener({ r ->
                 if (handled) return@setOnImageAvailableListener
                 val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
                 handled = true
+                handler.removeCallbacks(timeoutRunnable)
                 try {
                     val planes = image.planes
                     val buffer = planes[0].buffer
@@ -173,6 +183,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun cleanupCaptureResources() {
+        handler.removeCallbacksAndMessages(null)
         try {
             virtualDisplay?.release()
             imageReader?.close()

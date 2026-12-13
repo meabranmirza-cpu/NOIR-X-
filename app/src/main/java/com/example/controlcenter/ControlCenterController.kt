@@ -13,6 +13,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -24,10 +26,13 @@ private const val TAG = "ControlCenterCtrl"
 
 data class ControlCenterState(
     val wifiConnected: Boolean = false,
+    val cellularConnected: Boolean = false,
     val bluetoothEnabled: Boolean? = null,
     val flashlightOn: Boolean = false,
     val flashlightAvailable: Boolean = false,
     val airplaneModeOn: Boolean = false,
+    val autoRotateEnabled: Boolean = true,
+    val screenTimeoutMs: Int = 30_000,
     val systemBatterySaverOn: Boolean = false,
     val brightnessFraction: Float = 0.5f,
     val canWriteSystemSettings: Boolean = false,
@@ -124,6 +129,7 @@ class ControlCenterController(private val context: Context) {
             findTorchCamera()
         }
         val wifi = isWifiConnected()
+        val cellular = isCellularConnected()
         val bt = readBluetoothState()
         val airplane = try {
             Settings.Global.getInt(
@@ -133,6 +139,16 @@ class ControlCenterController(private val context: Context) {
             ) != 0
         } catch (_: Throwable) {
             false
+        }
+        val autoRotate = try {
+            Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) != 0
+        } catch (_: Throwable) {
+            true
+        }
+        val timeoutMs = try {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 30_000)
+        } catch (_: Throwable) {
+            30_000
         }
         val sysPowerSave = try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -163,9 +179,12 @@ class ControlCenterController(private val context: Context) {
 
         _state.value = _state.value.copy(
             wifiConnected = wifi,
+            cellularConnected = cellular,
             bluetoothEnabled = bt,
             flashlightAvailable = torchCameraId != null,
             airplaneModeOn = airplane,
+            autoRotateEnabled = autoRotate,
+            screenTimeoutMs = timeoutMs,
             systemBatterySaverOn = sysPowerSave,
             brightnessFraction = (rawBrightness / 255f).coerceIn(0.04f, 1f),
             canWriteSystemSettings = canWrite,
@@ -260,6 +279,76 @@ class ControlCenterController(private val context: Context) {
         launchSettingsIntent(Settings.ACTION_BATTERY_SAVER_SETTINGS, fallback = Settings.ACTION_SETTINGS)
     }
 
+    fun toggleAutoRotation() {
+        if (!Settings.System.canWrite(context)) {
+            openDisplaySettings()
+            return
+        }
+        try {
+            val next = if (_state.value.autoRotateEnabled) 0 else 1
+            Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, next)
+            _state.value = _state.value.copy(autoRotateEnabled = next != 0)
+        } catch (_: Throwable) {
+            openDisplaySettings()
+        }
+    }
+
+    fun cycleScreenTimeout() {
+        if (!Settings.System.canWrite(context)) {
+            openDisplaySettings()
+            return
+        }
+        try {
+            val steps = listOf(15_000, 30_000, 60_000, 120_000, 300_000)
+            val cur = _state.value.screenTimeoutMs
+            val next = steps.firstOrNull { it > cur } ?: steps.first()
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, next)
+            _state.value = _state.value.copy(screenTimeoutMs = next)
+        } catch (_: Throwable) {
+            openDisplaySettings()
+        }
+    }
+
+    fun openMobileDataSettings() {
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Settings.ACTION_DATA_USAGE_SETTINGS
+        } else {
+            Settings.ACTION_WIRELESS_SETTINGS
+        }
+        launchSettingsIntent(action, fallback = Settings.ACTION_WIRELESS_SETTINGS)
+    }
+
+    fun openAlarmClock() {
+        try {
+            context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            openSystemSettings()
+        }
+    }
+
+    fun openCalculator() {
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            _state.value = _state.value.copy(feedbackMessage = "Calculator app not found on device.")
+        }
+    }
+
+    fun openCamera() {
+        try {
+            val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            _state.value = _state.value.copy(feedbackMessage = "Camera app unavailable.")
+        }
+    }
+
     fun openDisplaySettings() {
         launchSettingsIntent(Settings.ACTION_DISPLAY_SETTINGS)
     }
@@ -290,6 +379,18 @@ class ControlCenterController(private val context: Context) {
             val network = cm.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(network) ?: return false
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isCellularConnected(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
         } catch (_: Exception) {
             false
         }

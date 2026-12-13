@@ -51,9 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -65,9 +68,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.model.IconPackStyle
 import com.example.core.model.IconShapeOption
+import com.example.core.model.LiquidDockStyle
 import com.example.ui.theme.LocalLauncherSettings
 import com.example.ui.theme.LocalNoirGlassPalette
+import com.example.ui.theme.LocalNoirStudioConfig
 
 // 1. LiquidGlassCard
 @Composable
@@ -75,6 +81,7 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
     elevation: Dp = 10.dp,
+    alphaOverride: Float? = null,
     accentBorder: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
@@ -89,7 +96,7 @@ fun LiquidGlassCard(
     Column(
         modifier = modifier
             .then(interactiveModifier)
-            .liquidGlassSurface(shape = shape, elevation = elevation, accentBorder = accentBorder)
+            .liquidGlassSurface(shape = shape, elevation = elevation, alphaOverride = alphaOverride, accentBorder = accentBorder)
             .padding(contentPadding),
         content = content
     )
@@ -123,6 +130,7 @@ fun LiquidGlassButton(
             )
         )
     }
+    val primaryForeground = if (palette.accent.luminance() > 0.55f) Color(0xFF050706) else Color(0xFFDDE9E2)
     Row(
         modifier = modifier
             .testTag(testTagName)
@@ -143,7 +151,7 @@ fun LiquidGlassButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (primary) Color(0xFFDDE9E2) else palette.textPrimary,
+                tint = if (primary) primaryForeground else palette.textPrimary,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -151,7 +159,7 @@ fun LiquidGlassButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = if (primary) Color(0xFFDDE9E2) else palette.textPrimary,
+            color = if (primary) primaryForeground else palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -162,23 +170,72 @@ fun LiquidGlassButton(
 @Composable
 fun LiquidGlassDock(
     modifier: Modifier = Modifier,
+    applyNavBarPadding: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
-    Row(
+    val palette = LocalNoirGlassPalette.current
+    val studio = LocalNoirStudioConfig.current
+    val dock = studio.liquidDock
+
+    val shape = when (dock.style) {
+        LiquidDockStyle.LIQUID -> RoundedCornerShape(32.dp)
+        LiquidDockStyle.TRANSPARENT -> RoundedCornerShape(28.dp)
+        LiquidDockStyle.GLASS -> RoundedCornerShape(26.dp)
+        LiquidDockStyle.MINIMAL -> RoundedCornerShape(18.dp)
+        LiquidDockStyle.FLOATING -> RoundedCornerShape(36.dp)
+        LiquidDockStyle.ROUNDED -> CircleShape
+    }
+    val alpha = when (dock.style) {
+        LiquidDockStyle.TRANSPARENT -> (dock.bgOpacity * 0.42f).coerceIn(0.16f, 0.50f)
+        LiquidDockStyle.MINIMAL -> (dock.bgOpacity * 0.65f).coerceIn(0.30f, 0.72f)
+        else -> dock.bgOpacity
+    }
+    val elevation = when (dock.style) {
+        LiquidDockStyle.MINIMAL, LiquidDockStyle.TRANSPARENT -> 2.dp
+        LiquidDockStyle.FLOATING -> 18.dp
+        else -> 12.dp
+    }
+    val horizontalInset = when (dock.style) {
+        LiquidDockStyle.FLOATING -> 24.dp
+        else -> 14.dp
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .navigationBarsPadding()
-            .liquidGlassSurface(
-                shape = RoundedCornerShape(30.dp),
-                elevation = 14.dp,
-                accentBorder = true
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
+            .then(if (applyNavBarPadding) Modifier.navigationBarsPadding() else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth(dock.widthFraction.coerceIn(0.74f, 0.98f))
+                .defaultMinSize(minHeight = dock.heightDp.dp)
+                .padding(horizontal = horizontalInset)
+                .then(
+                    if (dock.style == LiquidDockStyle.TRANSPARENT) {
+                        Modifier
+                            .clip(shape)
+                            .background(palette.glassSurface.copy(alpha = alpha))
+                            .border(
+                                width = if (dock.reflectionsEnabled) 1.dp else 0.5.dp,
+                                color = palette.glassBorderHighlight.copy(alpha = 0.4f),
+                                shape = shape
+                            )
+                    } else {
+                        Modifier.liquidGlassSurface(
+                            shape = shape,
+                            elevation = elevation,
+                            alphaOverride = alpha,
+                            accentBorder = dock.style == LiquidDockStyle.LIQUID || dock.style == LiquidDockStyle.FLOATING
+                        )
+                    }
+                )
+                .padding(horizontal = dock.iconSpacingDp.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
 }
 
 // 4. LiquidGlassSearchBar
@@ -462,28 +519,89 @@ fun LiquidGlassIconContainer(
     label: String,
     modifier: Modifier = Modifier,
     sizeDp: Dp? = null,
-    fallbackVector: ImageVector? = null
+    fallbackVector: ImageVector? = null,
+    styleOverride: IconPackStyle? = null
 ) {
     val palette = LocalNoirGlassPalette.current
     val settings = LocalLauncherSettings.current
+    val studio = LocalNoirStudioConfig.current
+    val iconCfg = studio.iconStudio
+    val activeStyle = styleOverride ?: iconCfg.style
     val finalSize = sizeDp ?: settings.iconSizeDp.dp
 
-    val shape = when (settings.iconShape) {
-        IconShapeOption.SQUIRCLE -> RoundedCornerShape(finalSize * 0.28f)
-        IconShapeOption.ROUNDED_SQUARE -> RoundedCornerShape(finalSize * 0.18f)
-        IconShapeOption.CIRCLE -> CircleShape
-        IconShapeOption.TEARDROP -> RoundedCornerShape(
+    val shape = when {
+        activeStyle == IconPackStyle.SMOOTH_CURVED -> RoundedCornerShape(finalSize * 0.40f)
+        activeStyle == IconPackStyle.ROUNDED_SQUARE -> RoundedCornerShape(finalSize * iconCfg.cornerRadiusFraction.coerceIn(0.10f, 0.45f))
+        settings.iconShape == IconShapeOption.CIRCLE -> CircleShape
+        settings.iconShape == IconShapeOption.ROUNDED_SQUARE -> RoundedCornerShape(finalSize * 0.18f)
+        settings.iconShape == IconShapeOption.TEARDROP -> RoundedCornerShape(
             topStart = finalSize * 0.36f,
             topEnd = finalSize * 0.14f,
             bottomEnd = finalSize * 0.36f,
             bottomStart = finalSize * 0.14f
         )
+        else -> RoundedCornerShape(finalSize * iconCfg.cornerRadiusFraction.coerceIn(0.10f, 0.48f))
     }
+
+    val tintColor = Color(iconCfg.tintColorHex)
+    val borderCol = Color(iconCfg.borderColorHex)
+    val shadowElev = (8f * iconCfg.shadowStrength).dp
+
+    val customContainerBg = when (activeStyle) {
+        IconPackStyle.MINIMAL_MONO -> Brush.linearGradient(
+            listOf(Color(0xFF1A1E1C).copy(alpha = iconCfg.bgOpacity), Color(0xFF0E1210).copy(alpha = iconCfg.bgOpacity))
+        )
+        IconPackStyle.GRADIENT -> Brush.linearGradient(
+            listOf(tintColor.copy(alpha = 0.55f), palette.accentDeep.copy(alpha = 0.85f))
+        )
+        IconPackStyle.NEON -> Brush.linearGradient(
+            listOf(Color(0xFF071B13), Color(0xFF050706))
+        )
+        IconPackStyle.GLOSSY -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.24f), palette.glassSurface.copy(alpha = iconCfg.bgOpacity), tintColor.copy(alpha = 0.26f))
+        )
+        IconPackStyle.EMERALD -> Brush.linearGradient(
+            listOf(Color(0xFF073D2B).copy(alpha = iconCfg.bgOpacity), Color(0xFF00D68F).copy(alpha = 0.35f))
+        )
+        IconPackStyle.DARK_PACK -> Brush.linearGradient(
+            listOf(Color(0xFF0A0D0C), Color(0xFF050706))
+        )
+        else -> null
+    }
+
+    val effectiveBorderColor = when (activeStyle) {
+        IconPackStyle.NEON -> Color(0xFF00D68F).copy(alpha = 0.90f)
+        IconPackStyle.EMERALD -> Color(0xFF00D68F).copy(alpha = 0.65f)
+        IconPackStyle.DARK_PACK -> borderCol.copy(alpha = 0.24f)
+        else -> borderCol.copy(alpha = 0.36f)
+    }
+
+    val monoFilter = if (activeStyle == IconPackStyle.MINIMAL_MONO) {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.15f) })
+    } else null
 
     Box(
         modifier = modifier
             .size(finalSize)
-            .liquidGlassSurface(shape = shape, elevation = 6.dp, alphaOverride = 0.78f),
+            .then(
+                if (activeStyle == IconPackStyle.GLASS_3D || activeStyle == IconPackStyle.SOFT_SHADOW) {
+                    Modifier.liquidGlassSurface(
+                        shape = shape,
+                        elevation = shadowElev,
+                        alphaOverride = iconCfg.bgOpacity,
+                        accentBorder = activeStyle == IconPackStyle.GLASS_3D
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(customContainerBg ?: Brush.linearGradient(listOf(palette.glassElevatedSurface, palette.glassSurface)))
+                        .border(
+                            width = iconCfg.borderWidthDp.dp,
+                            color = effectiveBorderColor,
+                            shape = shape
+                        )
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (iconBitmap != null) {
@@ -491,6 +609,7 @@ fun LiquidGlassIconContainer(
                 bitmap = iconBitmap,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
+                colorFilter = monoFilter,
                 modifier = Modifier
                     .size(finalSize - 6.dp)
                     .clip(shape)
@@ -499,7 +618,7 @@ fun LiquidGlassIconContainer(
             Icon(
                 imageVector = fallbackVector,
                 contentDescription = label,
-                tint = palette.mintHighlight,
+                tint = if (activeStyle == IconPackStyle.NEON || activeStyle == IconPackStyle.EMERALD) tintColor else palette.mintHighlight,
                 modifier = Modifier.size(finalSize * 0.48f)
             )
         } else {

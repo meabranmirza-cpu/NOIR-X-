@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.core.model.AdaptiveRenderConfig
 import com.example.core.model.LauncherSettings
+import com.example.core.model.NoirStudioConfig
 import com.example.core.model.ThemeMode
 
 val LocalNoirGlassPalette = staticCompositionLocalOf {
@@ -27,6 +28,10 @@ val LocalLauncherSettings = staticCompositionLocalOf {
     LauncherSettings()
 }
 
+val LocalNoirStudioConfig = staticCompositionLocalOf {
+    NoirStudioConfig()
+}
+
 val NoirShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
@@ -38,6 +43,7 @@ val NoirShapes = Shapes(
 @Composable
 fun NoirXTheme(
     settings: LauncherSettings = LauncherSettings(),
+    studioConfig: NoirStudioConfig = NoirStudioConfig(),
     adaptiveConfig: AdaptiveRenderConfig = AdaptiveRenderConfig(),
     content: @Composable () -> Unit
 ) {
@@ -46,28 +52,33 @@ fun NoirXTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val accentColor = Color(settings.accentPreset.hex)
+    val accentColor = if (studioConfig.colorLab.enabled) {
+        Color(studioConfig.colorLab.primaryAccentHex)
+    } else {
+        Color(settings.accentPreset.hex)
+    }
     val glassPalette = createNoirGlassPalette(
         isDark = isDark,
         accent = accentColor,
-        highContrast = settings.highContrast
+        highContrast = settings.highContrast,
+        colorLab = studioConfig.colorLab
     )
 
     val colorScheme = if (isDark) {
         darkColorScheme(
-            primary = accentColor,
+            primary = glassPalette.accent,
             onPrimary = FrostWhite,
             primaryContainer = glassPalette.accentDeep,
-            onPrimaryContainer = SilverMint,
-            secondary = SilverMint,
+            onPrimaryContainer = glassPalette.mintHighlight,
+            secondary = glassPalette.mintHighlight,
             onSecondary = DeepBlack,
             secondaryContainer = ForestGreen,
             onSecondaryContainer = FrostWhite,
             tertiary = glassPalette.accentGlow,
-            background = MidnightBlack,
-            onBackground = FrostWhite,
+            background = glassPalette.background,
+            onBackground = glassPalette.textPrimary,
             surface = glassPalette.glassSurface,
-            onSurface = FrostWhite,
+            onSurface = glassPalette.textPrimary,
             surfaceVariant = glassPalette.glassElevatedSurface,
             onSurfaceVariant = glassPalette.textSecondary,
             outline = glassPalette.glassBorderHighlight,
@@ -75,9 +86,9 @@ fun NoirXTheme(
         )
     } else {
         lightColorScheme(
-            primary = accentColor,
+            primary = glassPalette.accent,
             onPrimary = Color.White,
-            primaryContainer = accentColor.copy(alpha = 0.16f),
+            primaryContainer = glassPalette.accent.copy(alpha = 0.16f),
             onPrimaryContainer = LightInk,
             secondary = ForestGreen,
             onSecondary = Color.White,
@@ -94,14 +105,21 @@ fun NoirXTheme(
         )
     }
 
+    val effectiveFontScale = if (studioConfig.simpleUseMode) {
+        (settings.fontScale * 1.18f).coerceAtMost(1.42f)
+    } else {
+        settings.fontScale
+    }
+
     CompositionLocalProvider(
         LocalNoirGlassPalette provides glassPalette,
         LocalAdaptiveRenderConfig provides adaptiveConfig,
-        LocalLauncherSettings provides settings
+        LocalLauncherSettings provides settings,
+        LocalNoirStudioConfig provides studioConfig
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = createNoirTypography(settings.fontScale),
+            typography = createNoirTypography(effectiveFontScale, studioConfig.typography),
             shapes = NoirShapes,
             content = content
         )

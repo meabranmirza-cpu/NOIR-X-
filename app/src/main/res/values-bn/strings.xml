@@ -211,4 +211,20 @@
     <string name="pref_set_default_home">ডিফল্ট হোম লঞ্চার সেট করুন</string>
     <string name="pref_restore_original_launcher">মূল লঞ্চার পুনরুদ্ধার করুন</string>
     <string name="launcher_recovery_instructions">NOIR X কখনোই আপনার মূল অ্যান্ড্রয়েড/অক্সিজেনওএস লঞ্চার পরিবর্তন বা মুছে ফেলে না। যেকোনো সময় ফিরে যেতে নিচের মূল লঞ্চার পুনরুদ্ধার বাটনে ট্যাপ করুন অথবা সাধারণভাবে NOIR X আনইনস্টল করুন।</string>
+
+    <!-- NOIR X Personalization Studios & Extended Widgets -->
+    <string name="home_widget_noir_battery">NOIR ব্যাটারি রিং</string>
+    <string name="home_widget_noir_music">NOIR মিউজিক ডেক</string>
+    <string name="home_widget_noir_note">NOIR কুইক নোট</string>
+    <string name="home_widget_noir_shortcuts">NOIR স্টুডিও শর্টকাট</string>
+    <string name="studio_hub_title">NOIR পার্সোনালাইজেশন স্টুডিও</string>
+    <string name="studio_dynamic_island">NOIR ডায়নামিক আইল্যান্ড</string>
+    <string name="studio_music_island">ইন্টারেক্টিভ মিউজিক আইল্যান্ড</string>
+    <string name="studio_super_island">NOIR সুপার আইল্যান্ড</string>
+    <string name="studio_status_bar">NOIR স্ট্যাটাস বার</string>
+    <string name="smart_hub_title">NOIR স্মার্ট হাব</string>
+    <string name="focus_space_title">ফোকাস স্পেস</string>
+    <string name="standby_title">স্ট্যান্ডবাই অভিজ্ঞতা</string>
+    <string name="charging_title">চার্জিং অভিজ্ঞতা</string>
+    <string name="pref_simple_use_mode">সহজ-ব্যবহার অ্যাক্সেসিবিলিটি মোড</string>
 </resources>

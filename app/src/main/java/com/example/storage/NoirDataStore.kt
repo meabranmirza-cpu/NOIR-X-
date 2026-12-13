@@ -16,6 +16,9 @@ import com.example.core.model.HomeItem
 import com.example.core.model.HomePage
 import com.example.core.model.IconShapeOption
 import com.example.core.model.LauncherSettings
+import com.example.core.model.NoirCustomProfile
+import com.example.core.model.NoirCustomTheme
+import com.example.core.model.NoirStudioConfig
 import com.example.core.model.NoirWidgetKind
 import com.example.core.model.PerformanceMode
 import com.example.core.model.SwipeDownAction
@@ -34,6 +37,9 @@ class NoirDataStore(private val context: Context) {
 
     private object Keys {
         val SETTINGS_JSON = stringPreferencesKey("settings_json")
+        val STUDIO_CONFIG_JSON = stringPreferencesKey("studio_config_json")
+        val CUSTOM_THEMES_JSON = stringPreferencesKey("custom_themes_json")
+        val CUSTOM_PROFILES_JSON = stringPreferencesKey("custom_profiles_json")
         val HOME_PAGES_JSON = stringPreferencesKey("home_pages_json")
         val DOCK_JSON = stringPreferencesKey("dock_json")
         val RECENT_SEARCHES_JSON = stringPreferencesKey("recent_searches_json")
@@ -44,6 +50,19 @@ class NoirDataStore(private val context: Context) {
 
     val settingsFlow: Flow<LauncherSettings>
         get() = safePrefsFlow.map { prefs -> parseSettings(prefs[Keys.SETTINGS_JSON]) }
+
+    val studioConfigFlow: Flow<NoirStudioConfig>
+        get() = safePrefsFlow.map { prefs -> NoirStudioSerializer.parseStudioConfig(prefs[Keys.STUDIO_CONFIG_JSON]) }
+
+    val customThemesFlow: Flow<List<NoirCustomTheme>>
+        get() = safePrefsFlow.map { prefs ->
+            NoirStudioDefaults.builtInThemes + NoirStudioSerializer.parseCustomThemes(prefs[Keys.CUSTOM_THEMES_JSON])
+        }
+
+    val customProfilesFlow: Flow<List<NoirCustomProfile>>
+        get() = safePrefsFlow.map { prefs ->
+            NoirStudioDefaults.builtInProfiles + NoirStudioSerializer.parseCustomProfiles(prefs[Keys.CUSTOM_PROFILES_JSON])
+        }
 
     val homePagesFlow: Flow<List<HomePage>>
         get() = safePrefsFlow.map { prefs -> parseHomePages(prefs[Keys.HOME_PAGES_JSON]) }
@@ -60,16 +79,99 @@ class NoirDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings): LauncherSettings {
+        var result = LauncherSettings()
+        context.noirDataStore.edit { prefs ->
+            val current = parseSettings(prefs[Keys.SETTINGS_JSON])
+            result = transform(current)
+            prefs[Keys.SETTINGS_JSON] = serializeSettings(result).toString()
+        }
+        return result
+    }
+
+    suspend fun saveStudioConfig(config: NoirStudioConfig) {
+        context.noirDataStore.edit { prefs ->
+            prefs[Keys.STUDIO_CONFIG_JSON] = NoirStudioSerializer.serializeStudioConfig(config).toString()
+        }
+    }
+
+    suspend fun updateStudioConfig(transform: (NoirStudioConfig) -> NoirStudioConfig): NoirStudioConfig {
+        var result = NoirStudioConfig()
+        context.noirDataStore.edit { prefs ->
+            val current = NoirStudioSerializer.parseStudioConfig(prefs[Keys.STUDIO_CONFIG_JSON])
+            result = transform(current)
+            prefs[Keys.STUDIO_CONFIG_JSON] = NoirStudioSerializer.serializeStudioConfig(result).toString()
+        }
+        return result
+    }
+
+    suspend fun updateSettingsAndStudio(
+        transform: (LauncherSettings, NoirStudioConfig) -> Pair<LauncherSettings, NoirStudioConfig>
+    ): Pair<LauncherSettings, NoirStudioConfig> {
+        var result = LauncherSettings() to NoirStudioConfig()
+        context.noirDataStore.edit { prefs ->
+            val currentSettings = parseSettings(prefs[Keys.SETTINGS_JSON])
+            val currentStudio = NoirStudioSerializer.parseStudioConfig(prefs[Keys.STUDIO_CONFIG_JSON])
+            result = transform(currentSettings, currentStudio)
+            prefs[Keys.SETTINGS_JSON] = serializeSettings(result.first).toString()
+            prefs[Keys.STUDIO_CONFIG_JSON] = NoirStudioSerializer.serializeStudioConfig(result.second).toString()
+        }
+        return result
+    }
+
+    suspend fun saveCustomThemes(userThemes: List<NoirCustomTheme>) {
+        context.noirDataStore.edit { prefs ->
+            val filtered = userThemes.filterNot { it.isBuiltIn }
+            prefs[Keys.CUSTOM_THEMES_JSON] = NoirStudioSerializer.serializeThemes(filtered).toString()
+        }
+    }
+
+    suspend fun saveCustomProfiles(userProfiles: List<NoirCustomProfile>) {
+        context.noirDataStore.edit { prefs ->
+            val filtered = userProfiles.filterNot { it.isBuiltIn }
+            prefs[Keys.CUSTOM_PROFILES_JSON] = NoirStudioSerializer.serializeProfiles(filtered).toString()
+        }
+    }
+
+    suspend fun resetAllCustomizationToDefaults() {
+        context.noirDataStore.edit { prefs ->
+            prefs[Keys.SETTINGS_JSON] = serializeSettings(LauncherSettings()).toString()
+            prefs[Keys.STUDIO_CONFIG_JSON] = NoirStudioSerializer.serializeStudioConfig(
+                NoirStudioConfig(onboardingCompleted = true)
+            ).toString()
+        }
+    }
+
     suspend fun saveHomePages(pages: List<HomePage>) {
         context.noirDataStore.edit { prefs ->
             prefs[Keys.HOME_PAGES_JSON] = serializeHomePages(pages).toString()
         }
     }
 
+    suspend fun updateHomePages(transform: (List<HomePage>) -> List<HomePage>): List<HomePage> {
+        var result = defaultHomePages()
+        context.noirDataStore.edit { prefs ->
+            val current = parseHomePages(prefs[Keys.HOME_PAGES_JSON])
+            result = transform(current)
+            prefs[Keys.HOME_PAGES_JSON] = serializeHomePages(result).toString()
+        }
+        return result
+    }
+
     suspend fun saveDockItems(items: List<DockItem>) {
         context.noirDataStore.edit { prefs ->
             prefs[Keys.DOCK_JSON] = serializeDock(items).toString()
         }
+    }
+
+    suspend fun updateDockItems(transform: (List<DockItem>) -> List<DockItem>): List<DockItem> {
+        var result = emptyList<DockItem>()
+        context.noirDataStore.edit { prefs ->
+            val current = parseDock(prefs[Keys.DOCK_JSON])
+            result = transform(current)
+            prefs[Keys.DOCK_JSON] = serializeDock(result).toString()
+        }
+        return result
     }
 
     suspend fun addRecentSearch(query: String) {
@@ -94,8 +196,17 @@ class NoirDataStore(private val context: Context) {
         val prefs = context.noirDataStore.data.first()
         val root = JSONObject().apply {
             put("app", "NOIR X")
-            put("version", 1)
+            put("version", 2)
             put("settings", serializeSettings(parseSettings(prefs[Keys.SETTINGS_JSON])))
+            put("studioConfig", NoirStudioSerializer.serializeStudioConfig(
+                NoirStudioSerializer.parseStudioConfig(prefs[Keys.STUDIO_CONFIG_JSON])
+            ))
+            put("customThemes", NoirStudioSerializer.serializeThemes(
+                NoirStudioSerializer.parseCustomThemes(prefs[Keys.CUSTOM_THEMES_JSON])
+            ))
+            put("customProfiles", NoirStudioSerializer.serializeProfiles(
+                NoirStudioSerializer.parseCustomProfiles(prefs[Keys.CUSTOM_PROFILES_JSON])
+            ))
             put("homePages", serializeHomePages(parseHomePages(prefs[Keys.HOME_PAGES_JSON])))
             put("dock", serializeDock(parseDock(prefs[Keys.DOCK_JSON])))
         }
@@ -107,10 +218,28 @@ class NoirDataStore(private val context: Context) {
             val root = JSONObject(rawJson)
             if (root.optString("app") != "NOIR X") return false
             val settings = parseSettings(root.optJSONObject("settings")?.toString())
+            val studio = root.optJSONObject("studioConfig")?.let {
+                NoirStudioSerializer.parseStudioConfig(it.toString())
+            }
+            val themes = root.optJSONArray("customThemes")?.let {
+                NoirStudioSerializer.parseCustomThemes(it.toString())
+            }
+            val profiles = root.optJSONArray("customProfiles")?.let {
+                NoirStudioSerializer.parseCustomProfiles(it.toString())
+            }
             val pages = parseHomePages(root.optJSONArray("homePages")?.toString())
             val dock = parseDock(root.optJSONArray("dock")?.toString())
             context.noirDataStore.edit { prefs ->
                 prefs[Keys.SETTINGS_JSON] = serializeSettings(settings).toString()
+                if (studio != null) {
+                    prefs[Keys.STUDIO_CONFIG_JSON] = NoirStudioSerializer.serializeStudioConfig(studio).toString()
+                }
+                if (themes != null) {
+                    prefs[Keys.CUSTOM_THEMES_JSON] = NoirStudioSerializer.serializeThemes(themes).toString()
+                }
+                if (profiles != null) {
+                    prefs[Keys.CUSTOM_PROFILES_JSON] = NoirStudioSerializer.serializeProfiles(profiles).toString()
+                }
                 prefs[Keys.HOME_PAGES_JSON] = serializeHomePages(pages).toString()
                 prefs[Keys.DOCK_JSON] = serializeDock(dock).toString()
             }

@@ -1,5 +1,6 @@
 package com.example.core.compat
 
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.WallpaperManager
 import android.content.ComponentName
@@ -194,11 +195,13 @@ object ApiCompat {
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun getSystemWallpaperDrawableSafely(context: Context): Drawable? {
+        // On Android 13+, reading the live system wallpaper requires prohibited/restricted storage access.
+        // Return null so NOIR X falls back cleanly to its built-in Liquid Glass wallpaper presets.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return null
         return try {
             val wm = WallpaperManager.getInstance(context)
-            // On Android 13+, WallpaperManager.getDrawable() may throw SecurityException without storage permission.
-            // We catch gracefully and return null so NOIR X falls back to its built-in Liquid Glass wallpaper.
             wm.peekDrawable()
         } catch (e: SecurityException) {
             Log.w(TAG, "System wallpaper requires storage access on this OS version; using NOIR X wallpaper")
