@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NOIR X</string>
+    <string name="notification_listener_label">NOIR X Notification Center</string>
+    <string name="screen_capture_channel_name">NOIR Circle to Search</string>
+    <string name="screen_capture_channel_desc">Single-frame capture for visual search</string>
+    <string name="screen_capture_notification_title">NOIR Circle to Search</string>
+    <string name="screen_capture_notification_text">Capturing screen frame with your permission…</string>
+
+    <!-- Navigation & Common -->
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_done">Done</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_open">Open</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_grant_access">Grant Access</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_online">Online</string>
+    <string name="status_enabled">Enabled</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
+
+    <!-- Home Screen -->
+    <string name="home_search_hint">Search apps, web, or ask NOIR…</string>
+    <string name="home_edit_mode">Edit Home</string>
+    <string name="home_exit_edit">Finish Editing</string>
+    <string name="home_add_widget">Add Widget</string>
+    <string name="home_add_page">Add Page</string>
+    <string name="home_remove_page">Remove Page</string>
+    <string name="home_new_folder">New Folder</string>
+    <string name="home_wallpaper">Wallpaper</string>
+    <string name="home_launcher_settings">Launcher Settings</string>
+    <string name="home_weather_enable">Enable Live Weather</string>
+    <string name="home_weather_offline">Weather offline</string>
+    <string name="home_weather_tap_refresh">Tap to refresh weather</string>
+    <string name="home_page_indicator">Page %1$d of %2$d</string>
+    <string name="home_swipe_up_apps">Swipe up for Apps</string>
+    <string name="home_add_to_dock">Pin to Dock</string>
+    <string name="home_remove_from_dock">Unpin from Dock</string>
+    <string name="home_add_to_home">Add to Home</string>
+    <string name="home_add_to_folder">Add to Folder</string>
+    <string name="home_resize_widget">Resize Widget</string>
+    <string name="home_widget_pick_title">Choose Widget</string>
+    <string name="home_widget_noir_clock">NOIR Glass Clock</string>
+    <string name="home_widget_noir_stats">NOIR System Pulse</string>
+    <string name="home_widget_noir_weather">NOIR Weather Glass</string>
+    <string name="home_widget_android_section">Installed Android Widgets</string>
+    <string name="home_widget_noir_section">NOIR X Glass Widgets</string>
+    <string name="home_widget_unsupported">This widget could not be loaded on this Android version.</string>
+
+    <!-- App Drawer -->
+    <string name="drawer_title">Applications</string>
+    <string name="drawer_search_hint">Filter installed apps…</string>
+    <string name="drawer_recent_apps">Recently Used</string>
+    <string name="drawer_all_apps">All Applications</string>
+    <string name="drawer_hidden_apps">Hidden Apps (%1$d)</string>
+    <string name="drawer_show_hidden">Show Hidden</string>
+    <string name="drawer_hide_hidden">Hide Hidden</string>
+    <string name="drawer_empty_search">No installed apps match \"%1$s\"</string>
+    <string name="drawer_app_info">App Info</string>
+    <string name="drawer_hide_app">Hide App</string>
+    <string name="drawer_unhide_app">Unhide App</string>
+    <string name="drawer_uninstall">Uninstall</string>
+    <string name="drawer_shortcuts">App Shortcuts</string>
+    <string name="drawer_refresh">Refresh Apps</string>
+
+    <!-- Folders -->
+    <string name="folder_default_name">Glass Folder</string>
+    <string name="folder_name_hint">Folder name</string>
+    <string name="folder_add_apps">Add Apps</string>
+    <string name="folder_empty">Folder is empty. Add apps below.</string>
+    <string name="folder_delete_confirm">Remove this folder?</string>
+
+    <!-- Search -->
+    <string name="search_title">NOIR Smart Search</string>
+    <string name="search_hint">Type app name, shortcut, or query…</string>
+    <string name="search_recent">Recent Searches</string>
+    <string name="search_suggestions">Quick Suggestions</string>
+    <string name="search_apps_section">Installed Apps</string>
+    <string name="search_web_action">Search Web for \"%1$s\"</string>
+    <string name="search_ask_noir">Ask NOIR Assistant about \"%1$s\"</string>
+    <string name="search_no_results">No local apps matched. Try web search or NOIR Assistant.</string>
+
+    <!-- NOIR Assistant -->
+    <string name="assistant_title">NOIR Assistant</string>
+    <string name="assistant_subtitle">Powered by Gemini AI</string>
+    <string name="assistant_input_hint">Ask anything, summarize, translate, or draft…</string>
+    <string name="assistant_send">Send</string>
+    <string name="assistant_voice_input">Voice Input</string>
+    <string name="assistant_clear_chat">Clear Conversation</string>
+    <string name="assistant_offline_notice">You are offline. Connect to the internet to ask NOIR Assistant.</string>
+    <string name="assistant_empty_title">NOIR Assistant Ready</string>
+    <string name="assistant_empty_desc">Ask questions, summarize notes, translate between English and Bengali, or polish text.</string>
+    <string name="assistant_voice_unavailable">Speech recognition is unavailable on this device.</string>
+
+    <!-- NOIR Circle to Search -->
+    <string name="circle_title">NOIR Circle to Search</string>
+    <string name="circle_subtitle">Visual &amp; Text Region Search</string>
+    <string name="circle_capture_screen">Capture Screen</string>
+    <string name="circle_pick_image">Pick Image</string>
+    <string name="circle_instruction">Drag the glowing emerald frame over any region, then tap Search.</string>
+    <string name="circle_query_hint">Optional question about selection…</string>
+    <string name="circle_search_action">Search Selection</string>
+    <string name="circle_web_search">Search Web</string>
+    <string name="circle_extracted_text">Extracted Text</string>
+    <string name="circle_analysis_title">Visual Analysis</string>
+    <string name="circle_consent_note">Screen capture only runs once with your explicit Android consent and respects protected windows.</string>
+    <string name="circle_offline_error">Visual search requires an active internet connection.</string>
+    <string name="circle_capture_denied">Screen capture permission was cancelled.</string>
+
+    <!-- Notification Center -->
+    <string name="notifications_title">Notification Center</string>
+    <string name="notifications_active">Active</string>
+    <string name="notifications_history">History</string>
+    <string name="notifications_clear_all">Clear All</string>
+    <string name="notifications_privacy_mode">Privacy Mode</string>
+    <string name="notifications_privacy_hidden">Content hidden in Privacy Mode</string>
+    <string name="notifications_empty">All clear. No active notifications.</string>
+    <string name="notifications_history_empty">No saved notification history yet.</string>
+    <string name="notifications_permission_title">Notification Access Required</string>
+    <string name="notifications_permission_desc">Grant Notification Access so NOIR X can display and group alerts inside the Liquid Glass Notification Center. Your native Android shade stays fully active, and content never leaves your device.</string>
+    <string name="notifications_open_settings">Open Notification Access</string>
+
+    <!-- Control Center -->
+    <string name="control_title">Control Center</string>
+    <string name="control_wifi">Wi-Fi</string>
+    <string name="control_bluetooth">Bluetooth</string>
+    <string name="control_flashlight">Flashlight</string>
+    <string name="control_airplane">Airplane Mode</string>
+    <string name="control_battery_saver">Battery Saver</string>
+    <string name="control_dark_mode">Dark Mode</string>
+    <string name="control_brightness">Brightness</string>
+    <string name="control_volume">Media Volume</string>
+    <string name="control_system_settings">System Settings</string>
+    <string name="control_display_settings">Display</string>
+    <string name="control_sound_settings">Sound</string>
+    <string name="control_customize_tiles">Customize Tiles</string>
+    <string name="control_write_settings_prompt">Allow Modify System Settings to adjust brightness directly.</string>
+    <string name="control_flashlight_unavailable">Flashlight hardware unavailable.</string>
+
+    <!-- Settings Categories -->
+    <string name="settings_title">NOIR X Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_sub">Theme, accent, wallpaper, glass, blur &amp; icons</string>
+    <string name="settings_home">Home Screen</string>
+    <string name="settings_home_sub">Grid, dock, widgets, pages, folders &amp; gestures</string>
+    <string name="settings_drawer">App Drawer</string>
+    <string name="settings_drawer_sub">Columns, sorting, search &amp; hidden apps</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_sub">Access status, grouping, privacy &amp; history</string>
+    <string name="settings_control">Control Center</string>
+    <string name="settings_control_sub">Tile arrangement, controls &amp; glass style</string>
+    <string name="settings_assistant">NOIR Assistant</string>
+    <string name="settings_assistant_sub">Gemini AI status, voice &amp; conversation data</string>
+    <string name="settings_accessibility">Accessibility</string>
+    <string name="settings_accessibility_sub">Text size, contrast, reduced motion &amp; TalkBack</string>
+    <string name="settings_performance">Performance &amp; Adaptive Engine</string>
+    <string name="settings_performance_sub">AUTO / LOW / MEDIUM / HIGH &amp; Battery Saver</string>
+    <string name="settings_offline">Offline Experience</string>
+    <string name="settings_offline_sub">Offline capabilities, backup &amp; local data</string>
+    <string name="settings_privacy">Privacy &amp; Permissions</string>
+    <string name="settings_privacy_sub">Permission status &amp; privacy guarantees</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_sub">English, বাংলা, or System Default</string>
+    <string name="settings_about">About NOIR X</string>
+    <string name="settings_about_sub">Version, device profile &amp; open-source notices</string>
+    <string name="settings_launcher">Launcher Management</string>
+    <string name="settings_launcher_sub">Default home app &amp; original launcher recovery</string>
+
+    <!-- Detailed Settings Labels -->
+    <string name="pref_theme_mode">Theme Mode</string>
+    <string name="pref_theme_dark">Dark</string>
+    <string name="pref_theme_light">Light</string>
+    <string name="pref_theme_system">System</string>
+    <string name="pref_accent_color">Accent Color</string>
+    <string name="pref_font_scale">Font Size</string>
+    <string name="pref_icon_size">Icon Size</string>
+    <string name="pref_icon_shape">Icon Shape</string>
+    <string name="pref_transparency">Transparency</string>
+    <string name="pref_blur_strength">Blur Intensity</string>
+    <string name="pref_glass_intensity">Glass Intensity</string>
+    <string name="pref_reflection_strength">Reflection Strength</string>
+    <string name="pref_grid_columns">Grid Columns</string>
+    <string name="pref_grid_rows">Grid Rows</string>
+    <string name="pref_dock_count">Dock Slots</string>
+    <string name="pref_show_weather">Show Weather Widget</string>
+    <string name="pref_swipe_down_action">Swipe Down Action</string>
+    <string name="pref_drawer_columns">Drawer Columns</string>
+    <string name="pref_drawer_sort">App Sorting</string>
+    <string name="pref_show_recent_apps">Show Recently Used Apps</string>
+    <string name="pref_notif_grouping">Group Notifications by App</string>
+    <string name="pref_notif_history">Save Local Notification History</string>
+    <string name="pref_high_contrast">High Contrast Surfaces</string>
+    <string name="pref_reduced_motion">Reduced Motion</string>
+    <string name="pref_disable_animations">Disable Animations</string>
+    <string name="pref_performance_mode">NOIR Adaptive Mode</string>
+    <string name="pref_battery_saver">NOIR Battery Saver</string>
+    <string name="pref_auto_adapt">Dynamic Thermal &amp; Memory Adaptation</string>
+    <string name="pref_export_backup">Export Settings Backup</string>
+    <string name="pref_import_backup">Restore Settings Backup</string>
+    <string name="pref_set_default_home">Set Default Home Launcher</string>
+    <string name="pref_restore_original_launcher">Restore Original Launcher</string>
+    <string name="launcher_recovery_instructions">NOIR X never modifies or removes your original Android/OxygenOS launcher. To switch back at any time, tap Restore Original Launcher below to open Android Default Home App settings and select your device\'s original launcher, or simply uninstall NOIR X normally from Android Settings.</string>
+</resources>

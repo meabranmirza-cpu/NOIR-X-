@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="midnight_black">#FF080B09</color>
+    <color name="deep_black">#FF050706</color>
+    <color name="forest_green">#FF123D2D</color>
+    <color name="emerald_green">#FF267653</color>
+    <color name="silver_mint">#FFA9C9B8</color>
+    <color name="frost_white">#FFDDE9E2</color>
+    <color name="secondary_grey">#FF8C9991</color>
+</resources>

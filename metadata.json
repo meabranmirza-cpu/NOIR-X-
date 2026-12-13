@@ -1,0 +1,6 @@
+{
+  "name": "NOIR X",
+  "description": "Premium 3D Liquid Glass Android Launcher with NOIR Adaptive Engine, Smart App Search, NOIR Assistant, Circle to Search, Notification Center, and Control Center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
